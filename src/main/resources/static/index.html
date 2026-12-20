@@ -1,0 +1,2035 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Outliers Finder</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0b1120;
+            color: #e2e8f0;
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 420px;
+            min-width: 420px;
+            background: #111827;
+            border-right: 1px solid #1e293b;
+            padding: 28px 24px;
+            overflow-y: auto;
+        }
+        .logo { font-size: 20px; font-weight: 700; margin-bottom: 4px; letter-spacing: -0.5px; }
+        .logo span { color: #22d3ee; }
+        .barra-usuario-side {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; margin-top: 18px; padding: 10px 12px;
+            background: #0f172a; border: 1px solid #1e293b; border-radius: 10px;
+        }
+        .barra-usuario-side .email {
+            font-size: 12px; color: #94a3b8; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap; max-width: 220px;
+        }
+        .barra-usuario-side button {
+            background: transparent; border: 1px solid #3a1b2b;
+            color: #ffb4c1; padding: 5px 12px; border-radius: 999px;
+            font-size: 11px; cursor: pointer; white-space: nowrap;
+        }
+        .barra-usuario-side button:hover { background: #3a1b2b; }
+        .caja-puntos {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-top: 10px; padding: 10px 12px;
+            background: #0f172a; border: 1px solid #1e293b; border-radius: 10px;
+            font-size: 12px;
+        }
+        .caja-puntos .puntos-label { color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+        .caja-puntos .puntos-valor { color: #22d3ee; font-weight: 700; font-size: 15px; }
+        .caja-puntos.pocos-puntos { border-color: #7c5a1e; }
+        .caja-puntos.pocos-puntos .puntos-valor { color: #f0b429; }
+        .caja-puntos.sin-puntos { border-color: #7c1e2b; background: #2a0f16; }
+        .caja-puntos.sin-puntos .puntos-valor { color: #ffb4c1; }
+
+        /* Overlay de "acceso expirado" */
+        #overlayBloqueo {
+            display: none; position: fixed; inset: 0; background: rgba(5,8,20,0.88);
+            z-index: 2000; align-items: center; justify-content: center; padding: 20px;
+        }
+        #overlayBloqueo.ver { display: flex; }
+        .bloqueo-caja {
+            max-width: 420px; width: 100%; background: #121833;
+            padding: 32px 30px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .bloqueo-caja h2 { margin: 0 0 8px; font-size: 20px; color: #ffb4c1; }
+        .bloqueo-caja p { color: #cfd3e1; font-size: 14px; margin: 0 0 20px; line-height: 1.5; }
+        .bloqueo-caja label { display:block; font-size:11px; color:#8892b0; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.5px; font-weight:700; }
+        .bloqueo-caja input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #223; background:#0b1020; color:#e6e9f2; font-size:14px; box-sizing:border-box; font-family:monospace; text-transform:uppercase; }
+        .bloqueo-caja button { width:100%; margin-top:14px; padding:12px; border:0; border-radius:8px; color:#fff; font-weight:600; cursor:pointer; font-size:14px; }
+        .bloqueo-caja .btn-canjear { background:linear-gradient(90deg,#4cc3ff,#8a5cff); }
+        .bloqueo-caja .btn-suscribirse { background:#22d3ee; color:#0b1020; margin-top:10px; }
+        .bloqueo-caja .msg-err { background:#3a1620; color:#ffb4c1; padding:10px 12px; border-radius:8px; font-size:13px; margin-top:10px; }
+        .bloqueo-caja .msg-ok  { background:#143322; color:#9ff2c2; padding:10px 12px; border-radius:8px; font-size:13px; margin-top:10px; }
+
+        /* Botón admin en sidebar (oculto por defecto) */
+        #linkAdmin { display: none; margin-top: 10px; padding: 10px 12px; background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; text-align: center; font-size: 12px; color: #22d3ee; text-decoration: none; }
+        #linkAdmin.ver { display: block; }
+        .subtitulo { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+
+        .barra-idioma { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+        .barra-idioma span { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+        .barra-idioma .toggle-tipo { flex: 1; }
+
+        .label-ayuda { display: flex; align-items: center; gap: 6px; margin-top: 16px; margin-bottom: 6px; }
+        .label-ayuda label { font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
+
+        .ayuda {
+            display: inline-flex; width: 15px; height: 15px; border-radius: 50%;
+            background: #1e293b; color: #64748b; font-size: 10.5px; align-items: center; justify-content: center;
+            cursor: help; flex-shrink: 0;
+        }
+
+        .tooltip-global {
+            position: fixed; display: none; max-width: 230px; background: #1e293b; color: #e2e8f0;
+            font-size: 11.5px; font-weight: 400; padding: 9px 11px; border-radius: 8px; line-height: 1.4;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.45); border: 1px solid #334155; z-index: 200; pointer-events: none;
+        }
+
+        input, select {
+            width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #1e293b;
+            background: #0b1120; color: #e2e8f0; font-size: 14px; outline: none;
+            transition: border-color 0.15s;
+        }
+        input:focus, select:focus { border-color: #22d3ee; }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+        }
+
+        .fila2 { display: flex; gap: 10px; }
+        .fila2 > div { flex: 1; }
+
+        .toggle-tipo { display: flex; gap: 6px; }
+        .toggle-tipo button {
+            flex: 1; padding: 9px 0; border-radius: 8px; border: 1px solid #1e293b;
+            background: #0b1120; color: #94a3b8; font-size: 13px; cursor: pointer; transition: all 0.15s;
+        }
+        .toggle-tipo button.activo { background: #22d3ee; color: #0b1120; font-weight: 700; border-color: #22d3ee; }
+
+        .modo-fila { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+        .modo { display: flex; gap: 8px; flex: 1; }
+        .modo button { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .modo .on { background: #4f46e5; color: #fff; }
+        .modo .off { background: #1e293b; color: #64748b; }
+
+        .panel-segundo-plano { background: #0b1120; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 10px; }
+        .panel-segundo-plano .btn-buscar { margin-top: 10px; }
+
+        .cal-widget { background: #0b1120; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; margin-top: 4px; }
+        .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .cal-titulo { font-size: 13px; font-weight: 700; color: #e2e8f0; }
+        .cal-nav-btn {
+            width: 26px; height: 26px; border-radius: 6px; border: 1px solid #1e293b; background: #1e293b;
+            color: #94a3b8; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .cal-nav-btn:hover:not(:disabled) { color: #22d3ee; border-color: #22d3ee; }
+        .cal-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .cal-semana { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
+        .cal-dia-nombre { text-align: center; font-size: 10.5px; color: #64748b; font-weight: 700; }
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+        .cal-dia {
+            text-align: center; padding: 7px 0; border-radius: 6px; font-size: 12.5px; color: #cbd5e1;
+            cursor: pointer; transition: background 0.12s, color 0.12s;
+        }
+        .cal-dia:hover:not(.cal-deshabilitado) { background: #1e293b; }
+        .cal-vacio { cursor: default; }
+        .cal-deshabilitado { color: #334155; cursor: not-allowed; }
+        .cal-hoy { box-shadow: inset 0 0 0 1px #22d3ee; }
+        .cal-inicio, .cal-fin { background: #22d3ee; color: #0b1120; font-weight: 800; }
+        .cal-en-rango { background: rgba(34,211,238,0.18); color: #e2e8f0; }
+        .cal-texto-rango { margin-top: 10px; font-size: 12px; color: #94a3b8; text-align: center; }
+
+        .error-franja {
+            display: none; margin-top: 10px; padding: 9px 11px; font-size: 12px; color: #f87171;
+            background: rgba(248,113,113,0.1); border: 1px solid #f87171; border-radius: 8px;
+        }
+        @keyframes sacudir {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-5px); }
+            40% { transform: translateX(5px); }
+            60% { transform: translateX(-5px); }
+            80% { transform: translateX(5px); }
+        }
+        .error-sacudir { animation: sacudir 0.4s ease; }
+
+        button { transition: transform 0.15s, box-shadow 0.15s, background 0.15s, border-color 0.15s, color 0.15s; }
+        button:hover:not(:disabled) { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(34,211,238,0.35); }
+
+        .btn-buscar {
+            width: 100%; margin-top: 22px; padding: 14px; border: none; border-radius: 10px;
+            background: linear-gradient(135deg, #22d3ee, #0ea5e9); color: #0b1120; font-size: 15px;
+            font-weight: 700; cursor: pointer;
+            box-shadow: 0 4px 14px rgba(34,211,238,0.25);
+        }
+        .btn-buscar:disabled { opacity: 0.5; cursor: wait; transform: none; box-shadow: none; }
+        .btn-morado { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: #fff; }
+        .btn-plano { background: none; border: 1px solid #334155; color: #94a3b8; }
+
+        .main { flex: 1; height: 100vh; overflow-y: auto; padding: 32px 36px; position: relative; }
+        .main-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+        .main-header h2 { font-size: 22px; font-weight: 700; }
+        .contador { font-size: 13px; color: #64748b; }
+
+        .barra-seleccion { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+        .btn-ia {
+            padding: 9px 16px; border-radius: 8px; border: none; background: #7c3aed; color: #fff;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .btn-ia:hover:not(:disabled) { background: #6d28d9; }
+        .btn-borrar { background: #dc2626; }
+        .btn-borrar:hover:not(:disabled) { background: #b91c1c; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+
+        .tarjeta {
+            background: #111827; border: 1px solid #1e293b; border-radius: 14px; overflow: hidden;
+            display: flex; flex-direction: column;
+            animation: aparecer 0.35s ease forwards; opacity: 0;
+            transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+        }
+        .tarjeta:hover {
+            transform: translateY(-4px) scale(1.02);
+            border-color: #22d3ee;
+            box-shadow: 0 0 0 3px rgba(34,211,238,0.35), 0 10px 22px rgba(0,0,0,0.35);
+        }
+        @keyframes aparecer { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .thumb-wrap { position: relative; width: 100%; aspect-ratio: 16/9; background: #0b1120; overflow: hidden; }
+        .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; }
+        .badge-tipo {
+            position: absolute; top: 8px; left: 8px; background: rgba(11,17,32,0.85); color: #e2e8f0;
+            font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
+        }
+        .badge-ratio {
+            position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: 800; padding: 4px 9px;
+            border-radius: 6px; color: #0b1120;
+        }
+        .r-verde { background: #4ade80; }
+        .r-naranja { background: #fb923c; }
+        .r-rojo { background: #f87171; }
+
+        .tarjeta-historial { cursor: pointer; }
+        .marca-seleccion {
+            display: none; position: absolute; top: 8px; left: 8px; width: 24px; height: 24px;
+            border-radius: 50%; background: #22d3ee; color: #0b1120; font-weight: 800; font-size: 13px;
+            align-items: center; justify-content: center; z-index: 6;
+        }
+        .tarjeta-historial.seleccionada { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,0.3); }
+        .tarjeta-historial.seleccionada .marca-seleccion { display: flex; }
+        .tarjeta-historial.seleccionada .badge-tipo { left: 36px; }
+
+        .contenido { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+        .titulo { font-size: 14px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .canal { font-size: 12.5px; color: #94a3b8; }
+
+        .stats { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; border-top: 1px solid #1e293b; padding-top: 10px; margin-top: auto; }
+        .stats b { color: #e2e8f0; font-size: 13px; display: block; }
+
+        .vacio, .error, .skeleton-msg { text-align: center; color: #64748b; padding: 60px 20px; font-size: 14px; grid-column: 1 / -1; }
+        .error { color: #f87171; }
+        .form-analisis { background: #111827; border: 1px solid #1e293b; border-radius: 14px; padding: 22px; margin-bottom: 20px; }
+        .nota-ia { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #94a3b8; margin-top: 16px; line-height: 1.5; }
+        .panel-informe { }
+        .etiqueta-ia { display: inline-block; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; margin-bottom: 12px; }
+        .panel-informe h3 { margin-top: 16px; margin-bottom: 8px; color: #22d3ee; }
+        .panel-informe p { margin-bottom: 8px; line-height: 1.5; color: #cbd5e1; }
+        .panel-informe li { margin-left: 20px; margin-bottom: 4px; color: #cbd5e1; }
+        .overlay-wizard { position: fixed; inset: 0; background: rgba(2,6,23,0.85); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 100; }
+        .overlay-wizard.activo { display: flex; animation: fadeIn 0.3s ease; }
+        .wizard-caja { background: #111827; border: 1px solid #1e293b; border-radius: 18px; width: min(600px, 90vw); max-height: 85vh; overflow-y: auto; padding: 28px; position: relative; }
+        .wizard-cerrar { position: absolute; top: 16px; right: 18px; background: none; border: none; color: #64748b; font-size: 20px; cursor: pointer; }
+        .wizard-progreso { display: flex; gap: 6px; margin-bottom: 22px; }
+        .wizard-progreso span { flex: 1; height: 4px; border-radius: 2px; background: #1e293b; transition: background 0.3s; }
+        .wizard-progreso span.activo { background: #22d3ee; }
+        .wizard-paso { display: none; animation: pasoEntra 0.35s ease; }
+        .wizard-paso.activo { display: block; }
+        .wizard-paso h3 { font-size: 18px; margin-bottom: 6px; color: #e2e8f0; }
+        .wizard-paso p { color: #94a3b8; font-size: 13.5px; line-height: 1.5; margin-bottom: 14px; }
+        .wizard-paso img { width: 100%; border-radius: 10px; border: 1px solid #1e293b; margin-bottom: 8px; cursor: zoom-in; }
+        .caption-zoom { text-align: center; font-size: 11.5px; color: #64748b; margin-bottom: 16px; }
+        .wizard-botones { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+        .wizard-link { color: #22d3ee; font-size: 13px; text-decoration: none; display: inline-block; margin-bottom: 10px; }
+        .btn-atras { background: none; border: 1px solid #334155; color: #94a3b8; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+        @keyframes pasoEntra { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .overlay-panel {
+            display: none; position: absolute; inset: 0; width: 100%; height: 100%; background: #0b1120; z-index: 50;
+            padding: 32px 36px; overflow-y: auto;
+        }
+        .overlay-panel.activo { display: block; }
+        .overlay-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+        .overlay-header h2 { font-size: 22px; font-weight: 700; }
+        .overlay-cerrar {
+            background: none; border: 1px solid #334155; color: #94a3b8; font-size: 16px;
+            width: 34px; height: 34px; border-radius: 8px; cursor: pointer;
+        }
+        .overlay-cerrar:hover:not(:disabled) { color: #f87171; border-color: #f87171; }
+        .barra-seleccion-ia { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .barra-seleccion-ia strong { color: #22d3ee; }
+
+        .lightbox {
+            position: fixed; inset: 0; background: rgba(2,6,23,0.92); display: none;
+            align-items: center; justify-content: center; z-index: 300; cursor: zoom-out;
+        }
+        .lightbox.activo { display: flex; }
+        .lightbox img { max-width: 90vw; max-height: 85vh; border-radius: 10px; border: 1px solid #334155; }
+
+        .fecha-visible { cursor: pointer; }
+        .datepicker {
+            position: fixed; display: none; width: 280px; background: #111827; border: 1px solid #334155;
+            border-radius: 12px; padding: 12px; z-index: 250; box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+        }
+        .datepicker select { width: auto; padding: 4px 6px; font-size: 12.5px; }
+        .dp-pie { display: flex; justify-content: space-between; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<script>
+  // Si cualquier petición a /api/ devuelve 401 (sesión caducada), vamos a login.
+  (function(){
+    const original = window.fetch;
+    window.fetch = async function(input, init){
+      const resp = await original(input, init);
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (resp.status === 401 && url.indexOf('/api/') !== -1) {
+          window.location.href = '/login?caducada';
+        }
+      } catch(_){}
+      return resp;
+    };
+  })();
+</script>
+
+
+<div class="sidebar">
+    <div class="logo">🔎 Niche<span>Hunter</span></div>
+    <div class="subtitulo" data-i18n="subtitulo">Detecta canales nuevos con rendimiento anómalo</div>
+
+    <div class="barra-usuario-side">
+        <span class="email" id="emailUsuario" title=""></span>
+        <form method="post" action="/logout" style="margin:0;">
+            <button type="submit" id="btnCerrarSesion" data-i18n="btn_cerrar_sesion">Cerrar sesión</button>
+        </form>
+    </div>
+    <div class="caja-puntos" id="cajaPuntos">
+        <span class="puntos-label" data-i18n="label_puntos">Puntos hoy</span>
+        <span class="puntos-valor" id="puntosValor">—</span>
+    </div>
+    <a id="linkAdmin" href="/admin/codigos">⚙️ Panel admin</a>
+    <script>
+      window.actualizarCabecera = function(){
+        fetch('/api/auth/yo',{credentials:'same-origin'})
+          .then(r=>r.ok?r.json():null)
+          .then(j=>{
+            if(!j) return;
+            if(j.email){
+              const el=document.getElementById('emailUsuario');
+              el.textContent=j.email; el.title=j.email;
+            }
+            if(typeof j.puntos==='number'){ pintarPuntos(j.puntos); }
+            if(j.rol === 'ADMIN'){
+              document.getElementById('linkAdmin').classList.add('ver');
+            }
+            if(!j.accesoActivo){
+              mostrarBloqueo();
+            } else {
+              ocultarBloqueo();
+            }
+          }).catch(()=>{});
+      }
+      function pintarPuntos(n){
+        const v=document.getElementById('puntosValor');
+        v.textContent=n;
+        const caja=document.getElementById('cajaPuntos');
+        caja.classList.toggle('sin-puntos', n<=0);
+        caja.classList.toggle('pocos-puntos', n>0 && n<5);
+      }
+      window.actualizarCabecera();
+      window.actualizarPuntos = function(){
+        fetch('/api/auth/puntos',{credentials:'same-origin'})
+          .then(r=>r.ok?r.json():null)
+          .then(j=>{ if(j && typeof j.puntos==='number') pintarPuntos(j.puntos); });
+      };
+    </script>
+
+    <div class="barra-idioma">
+        <span data-i18n="label_language">Language</span>
+        <div class="toggle-tipo">
+            <button id="btnLangEs" class="activo">🇪🇸 Español</button>
+            <button id="btnLangEn">🇬🇧 English</button>
+        </div>
+    </div>
+
+    <div class="modo-fila">
+        <div class="modo">
+            <button class="on" id="btnAhora" data-i18n="btn_buscar_ahora">Buscar ahora</button>
+            <button class="off" id="btnFondo" data-i18n="btn_segundo_plano">Segundo plano</button>
+        </div>
+        <span class="ayuda" id="ayudaModo" data-tooltip-es="Deja el agente buscando en segundo plano aunque cierres la pestaña, mientras tu ordenador siga encendido. Eliges un rango de fechas, una franja horaria y cada cuánto tiempo repetir la búsqueda, o activas Empezar ahora para que busque sin restricciones ahora mismo y siga buscando después. Lo que encuentre se guarda, y puedes verlo luego en el Historial aunque no tuvieras la página abierta en ese momento." data-tooltip-en="Leave the agent searching in the background even if you close the tab, as long as your computer stays on. Choose a date range, a time window and how often to repeat the search, or turn on Start now so it searches without restrictions right away and keeps going afterward. What it finds is saved, and you can view it later in History even if you didn't have the page open at that moment.">ⓘ</span>
+    </div>
+
+    <div class="panel-segundo-plano" id="panelSegundoPlano" style="display:none">
+
+        <div class="label-ayuda">
+            <label data-i18n="label_rango_fechas">Rango de fechas</label>
+            <span class="ayuda" data-tooltip-es="Elige desde qué día hasta qué día quieres que el agente busque en segundo plano. Puedes programarlo desde hoy hasta el 31 de diciembre del año que viene." data-tooltip-en="Choose from which day to which day you want the agent to search in the background. You can schedule it from today until December 31st of next year.">ⓘ</span>
+        </div>
+        <div class="cal-widget">
+            <div id="calRango"></div>
+            <div class="cal-texto-rango" id="calTextoRango"></div>
+        </div>
+
+        <div class="label-ayuda" style="margin-top:14px">
+            <label data-i18n="label_franja_horaria">Franja horaria</label>
+            <span class="ayuda" data-tooltip-es="Durante qué horas del día quieres que busque. Si dejas 12 AM en Desde y en Hasta, se entiende que no hay restricción: buscará las 24 horas del día." data-tooltip-en="During which hours of the day you want it to search. If you leave 12 AM in From and in To, it means there is no restriction: it will search 24 hours a day.">ⓘ</span>
+        </div>
+        <div class="fila2">
+            <div>
+                <div class="label-ayuda"><label data-i18n="label_desde">Desde</label></div>
+                <div style="display:flex; gap:6px;">
+                    <input id="horaInicioFondo" type="number" min="1" max="12" value="12" style="flex:1;" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+                    <select id="ampmInicioFondo" style="flex:1;">
+                        <option value="AM">AM</option>
+                        <option value="PM">PM</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <div class="label-ayuda"><label data-i18n="label_hasta">Hasta</label></div>
+                <div style="display:flex; gap:6px;">
+                    <input id="horaFinFondo" type="number" min="1" max="12" value="12" style="flex:1;" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+                    <select id="ampmFinFondo" style="flex:1;">
+                        <option value="AM">AM</option>
+                        <option value="PM">PM</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="error-franja" id="errorFranja"></div>
+
+        <div class="label-ayuda" style="margin-top:14px">
+            <label data-i18n="label_frecuencia">Frecuencia de búsqueda</label>
+            <span class="ayuda" data-tooltip-es="Cada cuánto tiempo se repetirá la búsqueda. Solo se muestran las opciones que caben dentro de tu franja horaria." data-tooltip-en="How often the search will repeat. Only the options that fit within your time window are shown.">ⓘ</span>
+        </div>
+        <select id="frecuenciaMinutos"></select>
+
+        <button class="btn-buscar" id="btnActivarFranja" data-i18n="btn_activar_franja">Activar segundo plano</button>
+        <button class="btn-buscar btn-morado" id="btnEmpezarAhora" data-i18n="btn_empezar_ahora">Empezar ahora (sin restricciones)</button>
+        <div class="nota-ia" id="estadoSegundoPlano">Cargando estado...</div>
+        <button class="btn-buscar btn-plano" id="btnDesactivarFondo" style="display:none" data-i18n="btn_desactivar_fondo">Desactivar segundo plano</button>
+    </div>
+
+    <div class="label-ayuda"><label data-i18n="label_nicho">Nicho</label></div>
+    <input id="nicho" data-i18n-placeholder="placeholder_nicho" placeholder="ej: videos bíblicos, GTA 6..." maxlength="150" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+
+    <div class="label-ayuda">
+        <label data-i18n="label_tipo_contenido">Tipo de contenido</label>
+        <span class="ayuda" data-tooltip-es="Filtra entre vídeos normales y Shorts (vídeos cortos verticales)." data-tooltip-en="Filter between normal videos and Shorts (short vertical videos).">ⓘ</span>
+    </div>
+    <div class="toggle-tipo" id="toggleTipo">
+        <button class="activo" data-valor="TODOS" data-i18n="tipo_todos">Todos</button>
+        <button data-valor="VIDEOS" data-i18n="tipo_videos">Vídeos</button>
+        <button data-valor="SHORTS" data-i18n="tipo_shorts">Shorts</button>
+    </div>
+
+    <div class="fila2">
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_ratio_minimo">Ratio mín.</label>
+                <span class="ayuda" data-tooltip-es="Cuántas veces más vistas que suscriptores debe tener el vídeo para contar como outlier." data-tooltip-en="How many times more views than subscribers the video must have to count as an outlier.">ⓘ</span>
+            </div>
+            <input id="ratioMinimo" type="number" value="20" min="1" max="100000" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+        </div>
+    </div>
+
+    <div class="label-ayuda">
+        <label data-i18n="label_vistas_minimas">Vistas mínimas</label>
+        <span class="ayuda" data-tooltip-es="Descarta vídeos con menos vistas que este número, aunque cumplan el ratio." data-tooltip-en="Discard videos with fewer views than this number, even if they meet the ratio.">ⓘ</span>
+    </div>
+    <input id="vistasMinimas" type="number" value="0" min="0" max="100000000000" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+
+    <div class="fila2">
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_subs_minimo">Subs mín.</label>
+                <span class="ayuda" data-tooltip-es="Solo canales con al menos este número de suscriptores." data-tooltip-en="Only channels with at least this number of subscribers.">ⓘ</span>
+            </div>
+            <input id="subsMinimo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+        </div>
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_subs_maximo">Subs máx.</label>
+                <span class="ayuda" data-tooltip-es="Solo canales con como máximo este número de suscriptores." data-tooltip-en="Only channels with at most this number of subscribers.">ⓘ</span>
+            </div>
+            <input id="subsMaximo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+        </div>
+    </div>
+
+    <div class="fila2">
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_canal_desde">Canal creado desde</label>
+                <span class="ayuda" data-tooltip-es="Solo canales creados a partir de esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only channels created from this date onward. You cannot pick a future date.">ⓘ</span>
+            </div>
+            <input id="canalDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="canalDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+        </div>
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_hasta">hasta</label>
+                <span class="ayuda" data-tooltip-es="Solo canales creados hasta esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only channels created up to this date. You cannot pick a future date.">ⓘ</span>
+            </div>
+            <input id="canalHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="canalHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="fila2">
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_video_desde">Vídeo subido desde</label>
+                <span class="ayuda" data-tooltip-es="Solo vídeos subidos a partir de esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only videos uploaded from this date onward. You cannot pick a future date.">ⓘ</span>
+            </div>
+            <input id="videoDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="videoDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+        </div>
+        <div>
+            <div class="label-ayuda">
+                <label data-i18n="label_hasta">hasta</label>
+                <span class="ayuda" data-tooltip-es="Solo vídeos subidos hasta esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only videos uploaded up to this date. You cannot pick a future date.">ⓘ</span>
+            </div>
+            <input id="videoHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="videoHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="label-ayuda">
+        <label data-i18n="label_idioma_busqueda">Idioma</label>
+        <span class="ayuda" data-tooltip-es="Sugiere a YouTube priorizar resultados en este idioma (código como es o en). No es 100% exacto." data-tooltip-en="Suggests YouTube prioritize results in this language (code like es or en). Not 100% accurate.">ⓘ</span>
+    </div>
+    <input id="idioma" data-i18n-placeholder="placeholder_idioma" placeholder="ej: es, en (opcional)" maxlength="10" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+
+    <button class="btn-buscar" id="btnSubmit" data-i18n="btn_buscar_outliers">Buscar outliers</button>
+</div>
+
+<div class="main">
+    <div class="main-header">
+        <h2 data-i18n="h2_resultados">Resultados</h2>
+        <div style="display:flex; align-items:center; gap:14px;">
+            <div class="contador" id="contador"></div>
+            <button class="btn-ia" id="btnMisBusquedas" style="background:#1e293b;" data-i18n="btn_mis_busquedas">Mis búsquedas</button>
+            <button class="btn-ia" id="btnHistorial" style="background:#1e293b;" data-i18n="btn_ver_historial">Ver historial</button>
+        </div>
+    </div>
+
+    <div class="barra-seleccion" id="barraSeleccion" style="display:none">
+        <button class="btn-ia" id="btnSeleccionarResultados" style="background:#1e293b;" data-i18n="btn_seleccionar">Seleccionar</button>
+        <button class="btn-ia" id="btnSelTodoResultados" style="background:#1e293b;display:none;" data-i18n="btn_seleccionar_todo">Seleccionar todo</button>
+        <button class="btn-ia btn-borrar" id="btnBorrarResultados" data-i18n="btn_borrar_seleccionados">Borrar seleccionados</button>
+        <button class="btn-ia" id="btnAbrirAnalisis" data-i18n="btn_analizar_ia">Analizar con IA</button>
+    </div>
+
+    <div class="grid" id="resultados">
+        <div class="vacio" data-i18n="vacio_inicial">Escribe un nicho y pulsa "Buscar outliers" para empezar.</div>
+    </div>
+
+    <div id="barraVolver" style="display:none; text-align:center; margin:26px 0 10px;">
+        <div class="cal-texto-rango" id="msgVolver" style="margin-bottom:12px;"></div>
+        <button class="btn-ia" id="btnVolverBuscar" style="padding:12px 24px; font-size:14px;" data-i18n="btn_volver_buscar">Volver a buscar</button>
+    </div>
+
+    <div class="overlay-panel" id="overlayHistorial">
+        <div class="overlay-header">
+            <h2 data-i18n="h2_historial">Historial (segundo plano)</h2>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <button class="btn-ia" id="btnSeleccionarHistorial" style="background:#1e293b;" data-i18n="btn_seleccionar">Seleccionar</button>
+                <button class="btn-ia" id="btnSelTodoHistorial" style="background:#1e293b;display:none;" data-i18n="btn_seleccionar_todo">Seleccionar todo</button>
+                <button class="btn-ia btn-borrar" id="btnBorrarHistorial" data-i18n="btn_borrar_historial">Borrar historial</button>
+                <button class="overlay-cerrar" id="cerrarHistorial">✕</button>
+            </div>
+        </div>
+        <div class="grid" id="historial"></div>
+    </div>
+
+    <div class="overlay-panel" id="overlayMisBusquedas">
+        <div class="overlay-header">
+            <h2 data-i18n="h2_mis_busquedas">Mis búsquedas</h2>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <button class="btn-ia" id="btnSeleccionarMis" style="background:#1e293b;" data-i18n="btn_seleccionar">Seleccionar</button>
+                <button class="btn-ia" id="btnSelTodoMis" style="background:#1e293b;display:none;" data-i18n="btn_seleccionar_todo">Seleccionar todo</button>
+                <button class="btn-ia btn-borrar" id="btnBorrarMis" data-i18n="btn_borrar_mis_busquedas">Borrar mis búsquedas</button>
+                <button class="overlay-cerrar" id="cerrarMis">✕</button>
+            </div>
+        </div>
+        <div class="grid" id="misBusquedas"></div>
+    </div>
+
+    <div class="overlay-panel" id="overlayAnalisis">
+        <div class="overlay-header">
+            <h2 data-i18n="h2_analizar_ia">Analizar con IA</h2>
+            <button class="overlay-cerrar" id="cerrarAnalisis">✕</button>
+        </div>
+
+        <div class="barra-seleccion-ia">
+            <span data-i18n="msg_selecciona_videos">Selecciona los vídeos que quieres analizar</span>
+            <strong id="contadorSeleccionIA">0</strong>
+        </div>
+
+        <div class="form-analisis" id="formAnalisis">
+            <div class="label-ayuda"><label data-i18n="label_proveedor_ia">Proveedor de IA</label></div>
+            <select id="proveedorIA">
+                <option value="GEMINI" data-i18n="opt_gemini">Gemini (recomendado, analiza el vídeo real)</option>
+                <option value="CHATGPT" data-i18n="opt_chatgpt">ChatGPT</option>
+            </select>
+            <div class="label-ayuda" style="margin-top:14px"><label data-i18n="label_clave_api">Tu clave de API</label></div>
+            <div style="display:flex; gap:8px;">
+                <input type="password" id="claveIA" data-i18n-placeholder="placeholder_clave" placeholder="Pega aquí tu clave">
+                <button class="btn-ia" id="btnEnviarAnalisis" data-i18n="btn_analizar">Analizar</button>
+            </div>
+            <a id="enlaceClave" href="#" target="_blank" style="font-size:12px; color:#22d3ee; display:inline-block; margin-top:8px;">Conseguir clave →</a>
+            <br>
+            <a href="#" id="abrirGuia" data-i18n="texto_abrir_guia" style="font-size:12px; color:#94a3b8; display:inline-block; margin-top:6px; text-decoration:underline;">¿No tienes clave todavía? Guía paso a paso →</a>
+            <div class="nota-ia" data-i18n="nota_ia">Este análisis se genera con tu propia clave de API. El número de análisis disponibles depende del plan contratado en tu cuenta. Si no puedes analizar más, has alcanzado el límite de tu plan actual.</div>
+        </div>
+
+        <div class="grid" id="gridSeleccionIA"></div>
+
+        <div class="panel-informe" id="panelInforme" style="display:none; margin-top:24px; background:#111827; border:1px solid #1e293b; border-radius:14px; padding:24px;"></div>
+    </div>
+</div>
+
+<div class="overlay-wizard" id="overlayGuia">
+    <div class="wizard-caja">
+        <button class="wizard-cerrar" id="cerrarGuia">✕</button>
+        <div class="wizard-progreso">
+            <span class="paso-punto activo" data-punto="1"></span>
+            <span class="paso-punto" data-punto="2"></span>
+            <span class="paso-punto" data-punto="3"></span>
+        </div>
+        <div class="wizard-paso activo" data-paso="1">
+            <h3 id="tituloPaso1"></h3>
+            <p id="textoPaso1"></p>
+            <img id="imgPaso1" src="" alt="Paso 1">
+            <div class="caption-zoom" data-i18n="caption_zoom">Haz clic en la foto para hacer zoom.</div>
+            <a class="wizard-link" id="enlaceGuia" href="#" target="_blank" data-i18n="texto_abrir_pagina">Abrir página →</a>
+            <div class="wizard-botones"><span></span><button class="btn-ia" id="botonPaso1" data-siguiente="1"></button></div>
+        </div>
+        <div class="wizard-paso" data-paso="2">
+            <h3 id="tituloPaso2"></h3>
+            <p id="textoPaso2"></p>
+            <img id="imgPaso2" src="" alt="Paso 2">
+            <div class="caption-zoom" data-i18n="caption_zoom">Haz clic en la foto para hacer zoom.</div>
+            <div class="wizard-botones"><button class="btn-atras" data-atras="2" data-i18n="btn_atras">← Atrás</button><button class="btn-ia" id="botonPaso2" data-siguiente="2"></button></div>
+        </div>
+        <div class="wizard-paso" data-paso="3">
+            <h3 id="tituloPaso3"></h3>
+            <p id="textoPaso3"></p>
+            <img id="imgPaso3" src="" alt="Paso 3">
+            <div class="caption-zoom" data-i18n="caption_zoom">Haz clic en la foto para hacer zoom.</div>
+            <div class="wizard-botones"><button class="btn-atras" data-atras="3" data-i18n="btn_atras">← Atrás</button><button class="btn-ia" id="finalizarGuia"></button></div>
+        </div>
+    </div>
+</div>
+
+<div class="lightbox" id="lightbox">
+    <img id="lightboxImg" src="" alt="Zoom">
+</div>
+
+<script>
+    // ===================== i18n =====================
+
+    let idiomaUI = localStorage.getItem('idioma_ui') || 'es';
+
+    const TXT = {
+        es: {
+            subtitulo: 'Detecta canales nuevos con rendimiento anómalo',
+            label_language: 'Language',
+            btn_cerrar_sesion: 'Cerrar sesión',
+            label_puntos: 'Puntos hoy',
+            btn_buscar_ahora: 'Buscar ahora',
+            btn_segundo_plano: 'Segundo plano',
+            label_rango_fechas: 'Rango de fechas',
+            label_franja_horaria: 'Franja horaria',
+            label_desde: 'Desde',
+            label_hasta: 'Hasta',
+            label_frecuencia: 'Frecuencia de búsqueda',
+            btn_activar_franja: 'Activar segundo plano',
+            btn_empezar_ahora: 'Empezar ahora (sin restricciones)',
+            btn_desactivar_fondo: 'Desactivar segundo plano',
+            label_nicho: 'Nicho',
+            placeholder_nicho: 'ej: videos bíblicos, GTA 6...',
+            label_tipo_contenido: 'Tipo de contenido',
+            tipo_todos: 'Todos',
+            tipo_videos: 'Vídeos',
+            tipo_shorts: 'Shorts',
+            label_ratio_minimo: 'Ratio mín.',
+            label_vistas_minimas: 'Vistas mínimas',
+            label_subs_minimo: 'Subs mín.',
+            label_subs_maximo: 'Subs máx.',
+            placeholder_opcional: 'opcional',
+            label_canal_desde: 'Canal creado desde',
+            label_video_desde: 'Vídeo subido desde',
+            label_idioma_busqueda: 'Idioma',
+            placeholder_idioma: 'ej: es, en (opcional)',
+            placeholder_fecha: 'dd/mm/aaaa',
+            dp_borrar: 'Borrar',
+            dp_hoy: 'Hoy',
+            btn_buscar_outliers: 'Buscar outliers',
+            h2_resultados: 'Resultados',
+            btn_ver_historial: 'Ver historial',
+            btn_seleccionar: 'Seleccionar',
+            btn_seleccionar_todo: 'Seleccionar todo',
+            btn_deseleccionar_todo: 'Deseleccionar todo',
+            btn_cancelar_seleccion: 'Cancelar selección',
+            btn_borrar_seleccionados: 'Borrar seleccionados',
+            btn_analizar_ia: 'Analizar con IA',
+            vacio_inicial: 'Escribe un nicho y pulsa "Buscar outliers" para empezar.',
+            vacio_sin_resultados: 'No se encontraron outliers con esos filtros.',
+            h2_historial: 'Historial (segundo plano)',
+            btn_borrar_historial: 'Borrar historial',
+            btn_mis_busquedas: 'Mis búsquedas',
+            h2_mis_busquedas: 'Mis búsquedas',
+            btn_borrar_mis_busquedas: 'Borrar mis búsquedas',
+            vacio_mis_busquedas: 'Todavía no hay nada guardado de tus búsquedas manuales.',
+            skeleton_cargando_mis_busquedas: 'Cargando tus búsquedas...',
+            alert_mis_busquedas_vacio: 'Mis búsquedas ya está vacío.',
+            confirm_borrar_todo_mis_busquedas: '¿Borrar TODAS tus búsquedas guardadas',
+            confirm_del_mis_busquedas: 'vídeo(s) de Mis búsquedas?',
+            btn_volver_buscar: 'Volver a buscar',
+            msg_volver_nada_nuevo: 'Esta tanda no trajo nada nuevo. Pulsa "Volver a buscar" para seguir con las siguientes páginas.',
+            msg_volver_sin_mas: 'No quedan más páginas de resultados para esta búsqueda.',
+            vacio_historial: 'Todavía no hay nada guardado en segundo plano.',
+            h2_analizar_ia: 'Analizar con IA',
+            msg_selecciona_videos: 'Selecciona los vídeos que quieres analizar',
+            label_proveedor_ia: 'Proveedor de IA',
+            opt_gemini: 'Gemini (recomendado, analiza el vídeo real)',
+            opt_chatgpt: 'ChatGPT',
+            label_clave_api: 'Tu clave de API',
+            placeholder_clave: 'Pega aquí tu clave',
+            btn_analizar: 'Analizar',
+            texto_conseguir_clave: 'Conseguir clave de',
+            texto_abrir_guia: '¿No tienes clave todavía? Guía paso a paso →',
+            nota_ia: 'Este análisis se genera con tu propia clave de API. El número de análisis disponibles depende del plan contratado en tu cuenta. Si no puedes analizar más, has alcanzado el límite de tu plan actual.',
+            caption_zoom: 'Haz clic en la foto para hacer zoom.',
+            texto_abrir_pagina: 'Abrir página →',
+            btn_atras: '← Atrás',
+            cargando_estado: 'Cargando estado...',
+            no_se_pudo_cargar_estado: 'No se pudo cargar el estado.',
+            estado_inactivo: 'Segundo plano no está activo ahora mismo.',
+            estado_hora_navegador: 'Ahora mismo son las',
+            estado_h_navegador_sufijo: 'h en tu navegador',
+            estado_activo_prefijo: 'Activo: buscando',
+            estado_cada: 'cada',
+            estado_franja_sin: 'sin restricción de horario',
+            estado_franja_de: 'de',
+            estado_franja_a: 'a',
+            estado_rango_sin: 'sin fecha límite',
+            estado_rango_del: 'del',
+            estado_rango_al: 'al',
+            alert_escribe_nicho: 'Escribe un nicho primero.',
+            alert_selecciona_un_video: 'Selecciona al menos un vídeo primero.',
+            alert_pega_clave: 'Pega tu clave primero.',
+            alert_historial_vacio: 'El historial ya está vacío.',
+            alert_pulsa_seleccionar: 'Pulsa "Seleccionar" y elige al menos un vídeo primero.',
+            alert_busqueda_inmediata: 'Búsqueda inmediata hecha. Puedes verla en "Ver historial".',
+            alert_no_se_pudo_activar: 'No se pudo activar segundo plano:',
+            error_no_se_pudo_borrar: 'No se pudo borrar:',
+            error_fallo_buscar: 'Fallo al buscar:',
+            error_fallo_analizar: 'Fallo al analizar:',
+            error_fallo_cargar_historial: 'Fallo al cargar historial:',
+            confirm_borrar_n: '¿Borrar',
+            confirm_video_s: 'vídeo(s)?',
+            confirm_sin_deshacer: 'No se puede deshacer.',
+            confirm_borrar_db: 'Se quitan también de "Mis búsquedas".',
+            confirm_borrar_todo_historial: '¿Borrar TODO el historial',
+            confirm_borrar_historial_seleccion: '¿Borrar',
+            confirm_del_historial: 'vídeo(s) del historial?',
+            skeleton_buscando: 'Buscando outliers, puede tardar unos segundos...',
+            skeleton_cargando_historial: 'Cargando historial...',
+            skeleton_analizando_1: 'Se están analizando cada uno de los vídeos por',
+            skeleton_analizando_2: 'Dependiendo de cuántos vídeos hayas seleccionado va a durar más o menos, por favor ten paciencia, podría llevar varios minutos en función de los vídeos seleccionados.',
+            etiqueta_analizado_con: 'Analizado con',
+            label_vistas: 'Vistas',
+            label_subs: 'Subs',
+            label_canal_creado: 'Canal creado',
+            tipo_video: 'Vídeo',
+            tipo_short: 'Short',
+            cal_elige_inicio: 'Elige el día de inicio en el calendario',
+            cal_elige_fin: 'elige el día final',
+            cal_desde: 'Desde',
+            cal_del: 'Del',
+            cal_al: 'al'
+        },
+        en: {
+            subtitulo: 'Detect new channels with anomalous performance',
+            label_language: 'Language',
+            btn_buscar_ahora: 'Search now',
+            btn_segundo_plano: 'Background',
+            label_rango_fechas: 'Date range',
+            label_franja_horaria: 'Time window',
+            label_desde: 'From',
+            label_hasta: 'To',
+            label_frecuencia: 'Search frequency',
+            btn_activar_franja: 'Activate background mode',
+            btn_empezar_ahora: 'Start now (no restrictions)',
+            btn_desactivar_fondo: 'Deactivate background mode',
+            label_nicho: 'Niche',
+            placeholder_nicho: 'e.g.: bible videos, GTA 6...',
+            label_tipo_contenido: 'Content type',
+            tipo_todos: 'All',
+            tipo_videos: 'Videos',
+            tipo_shorts: 'Shorts',
+            label_ratio_minimo: 'Min ratio',
+            label_vistas_minimas: 'Minimum views',
+            label_subs_minimo: 'Min subs',
+            label_subs_maximo: 'Max subs',
+            placeholder_opcional: 'optional',
+            label_canal_desde: 'Channel created from',
+            label_video_desde: 'Video uploaded from',
+            label_idioma_busqueda: 'Language filter',
+            placeholder_idioma: 'e.g.: es, en (optional)',
+            placeholder_fecha: 'dd/mm/yyyy',
+            dp_borrar: 'Clear',
+            dp_hoy: 'Today',
+            btn_buscar_outliers: 'Search outliers',
+            btn_cerrar_sesion: 'Log out',
+            label_puntos: 'Points today',
+            h2_resultados: 'Results',
+            btn_ver_historial: 'View history',
+            btn_seleccionar: 'Select',
+            btn_seleccionar_todo: 'Select all',
+            btn_deseleccionar_todo: 'Deselect all',
+            btn_cancelar_seleccion: 'Cancel selection',
+            btn_borrar_seleccionados: 'Delete selected',
+            btn_analizar_ia: 'Analyze with AI',
+            vacio_inicial: 'Type a niche and click "Search outliers" to start.',
+            vacio_sin_resultados: 'No outliers found with those filters.',
+            h2_historial: 'History (background)',
+            btn_borrar_historial: 'Delete history',
+            btn_mis_busquedas: 'My searches',
+            h2_mis_busquedas: 'My searches',
+            btn_borrar_mis_busquedas: 'Delete my searches',
+            vacio_mis_busquedas: 'Nothing saved from your manual searches yet.',
+            skeleton_cargando_mis_busquedas: 'Loading your searches...',
+            alert_mis_busquedas_vacio: 'My searches is already empty.',
+            confirm_borrar_todo_mis_busquedas: 'Delete ALL your saved searches',
+            confirm_del_mis_busquedas: 'video(s) from My searches?',
+            btn_volver_buscar: 'Search again',
+            msg_volver_nada_nuevo: 'This batch found nothing new. Click "Search again" to keep going through the next pages.',
+            msg_volver_sin_mas: 'There are no more result pages for this search.',
+            vacio_historial: 'Nothing saved in background mode yet.',
+            h2_analizar_ia: 'Analyze with AI',
+            msg_selecciona_videos: 'Select the videos you want to analyze',
+            label_proveedor_ia: 'AI provider',
+            opt_gemini: 'Gemini (recommended, analyzes the real video)',
+            opt_chatgpt: 'ChatGPT',
+            label_clave_api: 'Your API key',
+            placeholder_clave: 'Paste your key here',
+            btn_analizar: 'Analyze',
+            texto_conseguir_clave: 'Get',
+            texto_abrir_guia: "Don't have a key yet? Step-by-step guide →",
+            nota_ia: 'This analysis is generated with your own API key. The number of available analyses depends on your account plan. If you cannot analyze more, you have reached your current plan limit.',
+            caption_zoom: 'Click the photo to zoom in.',
+            texto_abrir_pagina: 'Open page →',
+            btn_atras: '← Back',
+            cargando_estado: 'Loading status...',
+            no_se_pudo_cargar_estado: 'Could not load status.',
+            estado_inactivo: 'Background mode is not active right now.',
+            estado_hora_navegador: 'Right now it is',
+            estado_h_navegador_sufijo: 'in your browser',
+            estado_activo_prefijo: 'Active: searching',
+            estado_cada: 'every',
+            estado_franja_sin: 'no time restriction',
+            estado_franja_de: 'from',
+            estado_franja_a: 'to',
+            estado_rango_sin: 'no end date',
+            estado_rango_del: 'from',
+            estado_rango_al: 'to',
+            alert_escribe_nicho: 'Type a niche first.',
+            alert_selecciona_un_video: 'Select at least one video first.',
+            alert_pega_clave: 'Paste your key first.',
+            alert_historial_vacio: 'History is already empty.',
+            alert_pulsa_seleccionar: 'Click "Select" and choose at least one video first.',
+            alert_busqueda_inmediata: 'Immediate search done. You can see it in "View history".',
+            alert_no_se_pudo_activar: 'Could not activate background mode:',
+            error_no_se_pudo_borrar: 'Could not delete:',
+            error_fallo_buscar: 'Search failed:',
+            error_fallo_analizar: 'Analysis failed:',
+            error_fallo_cargar_historial: 'Failed to load history:',
+            confirm_borrar_n: 'Delete',
+            confirm_video_s: 'video(s)?',
+            confirm_sin_deshacer: 'This cannot be undone.',
+            confirm_borrar_db: 'They will also be removed from "My searches".',
+            confirm_borrar_todo_historial: 'Delete the ENTIRE history',
+            confirm_borrar_historial_seleccion: 'Delete',
+            confirm_del_historial: 'video(s) from history?',
+            skeleton_buscando: 'Searching for outliers, this may take a few seconds...',
+            skeleton_cargando_historial: 'Loading history...',
+            skeleton_analizando_1: 'Each selected video is being analyzed by',
+            skeleton_analizando_2: 'Depending on how many videos you selected it will take more or less time, please be patient, it could take several minutes depending on the videos selected.',
+            etiqueta_analizado_con: 'Analyzed with',
+            label_vistas: 'Views',
+            label_subs: 'Subs',
+            label_canal_creado: 'Channel created',
+            tipo_video: 'Video',
+            tipo_short: 'Short',
+            cal_elige_inicio: 'Pick the start day on the calendar',
+            cal_elige_fin: 'pick the end day',
+            cal_desde: 'From',
+            cal_del: 'From',
+            cal_al: 'to'
+        }
+    };
+
+    function t(key) { return (TXT[idiomaUI] && TXT[idiomaUI][key]) || key; }
+
+    const enlacesIA = {
+        GEMINI: { url: 'https://aistudio.google.com/apikey', es: 'Gemini', en: 'Gemini' },
+        CHATGPT: { url: 'https://platform.openai.com/api-keys', es: 'ChatGPT', en: 'ChatGPT' }
+    };
+
+    const guiasData = {
+        es: {
+            GEMINI: { pasos: [
+                    { titulo: 'Paso 1 de 3 — Entra en Google AI Studio', texto: 'Haz clic en el enlace de abajo. Si te pide iniciar sesión, usa tu cuenta de Google normal.', img: 'images/paso1.png', boton: 'Ya estoy en esa página →' },
+                    { titulo: 'Paso 2 de 3 — Crea tu clave', texto: 'Pulsa "Crear clave de API" arriba a la derecha. Deja todo tal cual en la ventana y pulsa "Crear clave".', img: 'images/paso2.png', boton: 'Ya pulsé "Crear clave" →' },
+                    { titulo: 'Paso 3 de 3 — Copia tu clave', texto: 'Pulsa el botón "Copiar clave" abajo a la derecha.', img: 'images/paso3.png', boton: 'Ya copié mi clave →' }
+                ]},
+            CHATGPT: { pasos: [
+                    { titulo: 'Paso 1 de 3 — Entra en OpenAI Platform', texto: 'Haz clic en el enlace de abajo, inicia sesión con tu cuenta y pulsa "Create new secret key".', img: 'images/chatgpt_paso1.png', boton: 'Ya estoy en esa página →' },
+                    { titulo: 'Paso 2 de 3 — Crea tu clave', texto: 'Puedes dejar todo tal cual (caducidad "Nunca" y gasto "Sin límite") y pulsar "Create secret key".', img: 'images/chatgpt_paso2.png', boton: 'Ya pulsé "Create secret key" →' },
+                    { titulo: 'Paso 3 de 3 — Copia tu clave', texto: 'Pulsa el botón "Copy" para copiar tu clave. Guárdala bien, no podrás volver a verla.', img: 'images/chatgpt_paso3.png', boton: 'Ya copié mi clave →' }
+                ]}
+        },
+        en: {
+            GEMINI: { pasos: [
+                    { titulo: 'Step 1 of 3 — Go to Google AI Studio', texto: 'Click the link below. If asked to sign in, use your regular Google account.', img: 'images/paso1.png', boton: "I'm on that page →" },
+                    { titulo: 'Step 2 of 3 — Create your key', texto: 'Click "Create API key" in the top right. Leave everything as-is in the dialog and click "Create key".', img: 'images/paso2.png', boton: 'I clicked "Create key" →' },
+                    { titulo: 'Step 3 of 3 — Copy your key', texto: 'Click the "Copy key" button in the bottom right.', img: 'images/paso3.png', boton: 'I copied my key →' }
+                ]},
+            CHATGPT: { pasos: [
+                    { titulo: 'Step 1 of 3 — Go to OpenAI Platform', texto: 'Click the link below, sign in with your account and click "Create new secret key".', img: 'images/chatgpt_paso1.png', boton: "I'm on that page →" },
+                    { titulo: 'Step 2 of 3 — Create your key', texto: 'You can leave everything as-is (expiration "Never" and spend "Unlimited") and click "Create secret key".', img: 'images/chatgpt_paso2.png', boton: 'I clicked "Create secret key" →' },
+                    { titulo: 'Step 3 of 3 — Copy your key', texto: 'Click the "Copy" button to copy your key. Save it well, you won\'t be able to see it again.', img: 'images/chatgpt_paso3.png', boton: 'I copied my key →' }
+                ]}
+        }
+    };
+
+    const MESES_CAL = {
+        es: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
+        en: ['January','February','March','April','May','June','July','August','September','October','November','December']
+    };
+    const DIAS_SEMANA_CAL = { es: ['L','M','X','J','V','S','D'], en: ['M','T','W','T','F','S','S'] };
+
+    const OPCIONES_FRECUENCIA = [
+        { min: 1, es: '1 min', en: '1 min' },
+        { min: 5, es: '5 min', en: '5 min' },
+        { min: 10, es: '10 min', en: '10 min' },
+        { min: 15, es: '15 min', en: '15 min' },
+        { min: 20, es: '20 min', en: '20 min' },
+        { min: 30, es: '30 min', en: '30 min' },
+        { min: 45, es: '45 min', en: '45 min' },
+        { min: 60, es: '60 min (1 hora)', en: '60 min (1 hour)' },
+        { min: 90, es: '90 min (1 hora 30 min)', en: '90 min (1 hour 30 min)' },
+        { min: 120, es: '120 min (2 horas)', en: '120 min (2 hours)' },
+        { min: 180, es: '180 min (3 horas)', en: '180 min (3 hours)' },
+        { min: 240, es: '240 min (4 horas)', en: '240 min (4 hours)' },
+        { min: 360, es: '360 min (6 horas)', en: '360 min (6 hours)' },
+        { min: 480, es: '480 min (8 horas)', en: '480 min (8 hours)' },
+        { min: 720, es: '720 min (12 horas)', en: '720 min (12 hours)' },
+        { min: 1440, es: '1440 min (24 horas)', en: '1440 min (24 hours)' }
+    ];
+
+    function aplicarIdioma(lang) {
+        idiomaUI = lang;
+        localStorage.setItem('idioma_ui', lang);
+        document.documentElement.lang = lang;
+
+        document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+        document.querySelectorAll('.ayuda[data-tooltip-es]').forEach(el => {
+            el.dataset.tooltip = lang === 'en' ? el.dataset.tooltipEn : el.dataset.tooltipEs;
+        });
+
+        document.getElementById('btnLangEs').classList.toggle('activo', lang === 'es');
+        document.getElementById('btnLangEn').classList.toggle('activo', lang === 'en');
+
+        actualizarEnlaceClave();
+        actualizarVisibilidadGuia();
+        actualizarOpcionesFrecuencia();
+        pintarCalendario();
+        actualizarTextoRango();
+        cargarEstadoSegundoPlano();
+
+        if (ultimosParams !== null) pintarResultados();
+        historialPanel.refrescarSiAbierto();
+        misBusquedasPanel.refrescarSiAbierto();
+        if (document.getElementById('overlayAnalisis').classList.contains('activo')) {
+            document.getElementById('gridSeleccionIA').innerHTML = datosActuales.map(o => tarjetaSeleccionIaHtml(o)).join('');
+            document.querySelectorAll('#gridSeleccionIA .tarjeta-historial').forEach(t2 => {
+                if (seleccionIaIds.has(Number(t2.dataset.id))) t2.classList.add('seleccionada');
+            });
+        }
+
+        const btnSelRes = document.getElementById('btnSeleccionarResultados');
+        btnSelRes.textContent = modoSeleccionResultados ? t('btn_cancelar_seleccion') : t('btn_seleccionar');
+        historialPanel.pintarBotones();
+        misBusquedasPanel.pintarBotones();
+    }
+
+    document.getElementById('btnLangEs').addEventListener('click', () => aplicarIdioma('es'));
+    document.getElementById('btnLangEn').addEventListener('click', () => aplicarIdioma('en'));
+
+    // ===================== estado =====================
+
+    let tipoSeleccionado = "TODOS";
+    let datosActuales = [];
+    let seleccionActual = [];
+    let modoSeleccionResultados = false;
+    let seleccionResultados = new Set();
+    let seleccionIaIds = new Set();
+
+    function val(id) { return document.getElementById(id).value; }
+
+    function claseRatio(ratio) {
+        if (ratio >= 100) return 'r-rojo';
+        if (ratio >= 40) return 'r-naranja';
+        return 'r-verde';
+    }
+
+    function tarjetaResultadoHtml(o) {
+        return `
+      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
+        <div class="thumb-wrap">
+          <div class="marca-seleccion">✓</div>
+          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+        </div>
+        <div class="contenido">
+          <div class="titulo">${o.titulo}</div>
+          <div class="canal">${o.canal}</div>
+          <div class="stats">
+            <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
+            <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
+            <div>${t('label_canal_creado')}<b>${(o.canalCreadoEn || '').substring(0,10)}</b></div>
+          </div>
+        </div>
+      </div>
+    `;
+    }
+
+    function tarjetaHistorialHtml(o) {
+        return `
+      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
+        <div class="thumb-wrap">
+          <div class="marca-seleccion">✓</div>
+          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+        </div>
+        <div class="contenido">
+          <div class="titulo">${o.titulo}</div>
+          <div class="canal">${o.canal}</div>
+          <div class="stats">
+            <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
+            <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
+            <div>${t('label_canal_creado')}<b>${(o.canalCreadoEn || '').substring(0,10)}</b></div>
+          </div>
+        </div>
+      </div>
+    `;
+    }
+
+    function tarjetaSeleccionIaHtml(o) {
+        return `
+      <div class="tarjeta tarjeta-historial" data-id="${o.id}">
+        <div class="thumb-wrap">
+          <div class="marca-seleccion">✓</div>
+          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+        </div>
+        <div class="contenido">
+          <div class="titulo">${o.titulo}</div>
+          <div class="canal">${o.canal}</div>
+          <div class="stats">
+            <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
+            <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
+            <div>${t('label_canal_creado')}<b>${(o.canalCreadoEn || '').substring(0,10)}</b></div>
+          </div>
+        </div>
+      </div>
+    `;
+    }
+
+    document.querySelectorAll('#toggleTipo button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('#toggleTipo button').forEach(b => b.classList.remove('activo'));
+            btn.classList.add('activo');
+            tipoSeleccionado = btn.dataset.valor;
+        });
+    });
+
+    function resetearSeleccionResultados() {
+        modoSeleccionResultados = false;
+        seleccionResultados.clear();
+        document.getElementById('btnSeleccionarResultados').textContent = t('btn_seleccionar');
+    }
+
+    // --- Búsqueda y "Volver a buscar" ---
+
+    let ultimosParams = null;    // filtros de la última búsqueda; "Volver a buscar" usa ESTOS, no lo que haya ahora en el formulario
+    let siguienteToken = null;   // página de YouTube por la que continuar (null = ya no quedan)
+    let msgVolverKey = '';
+
+    function pintarMsgVolver() {
+        document.getElementById('msgVolver').textContent = msgVolverKey ? t(msgVolverKey) : '';
+    }
+
+    function pintarResultados() {
+        if (window.actualizarPuntos) window.actualizarPuntos();
+        const cont = document.getElementById('resultados');
+        const barra = document.getElementById('barraSeleccion');
+        document.getElementById('contador').textContent = datosActuales.length + ' ' + (idiomaUI === 'en' ? 'found' : 'encontrados');
+
+        if (datosActuales.length === 0) {
+            cont.innerHTML = `<div class="vacio">${t('vacio_sin_resultados')}</div>`;
+            barra.style.display = 'none';
+        } else {
+            cont.innerHTML = datosActuales.map(o => tarjetaResultadoHtml(o)).join('');
+            barra.style.display = 'flex';
+            if (modoSeleccionResultados) {
+                cont.querySelectorAll('.tarjeta-historial').forEach(el => {
+                    if (seleccionResultados.has(Number(el.dataset.id))) el.classList.add('seleccionada');
+                });
+            }
+        }
+
+        document.getElementById('barraVolver').style.display = (siguienteToken || msgVolverKey) ? 'block' : 'none';
+        document.getElementById('btnVolverBuscar').style.display = siguienteToken ? 'inline-block' : 'none';
+        pintarMsgVolver();
+    }
+
+    async function ejecutarBusqueda(esContinuacion) {
+        const cont = document.getElementById('resultados');
+        const boton = document.getElementById('btnSubmit');
+        const botonVolver = document.getElementById('btnVolverBuscar');
+        let params;
+
+        if (esContinuacion) {
+            if (!ultimosParams || !siguienteToken) return;
+            params = new URLSearchParams(ultimosParams);
+            params.set('pageToken', siguienteToken);
+        } else {
+            const nicho = val('nicho').trim();
+            if (!nicho) { alert(t('alert_escribe_nicho')); return; }
+
+            params = new URLSearchParams({
+                nicho, ratioMinimo: val('ratioMinimo') || 20,
+                vistasMinimas: val('vistasMinimas') || 0, tipo: tipoSeleccionado
+            });
+            if (val('subsMinimo')) params.set('subsMinimo', val('subsMinimo'));
+            if (val('subsMaximo')) params.set('subsMaximo', val('subsMaximo'));
+            if (val('canalDesde')) params.set('canalDesde', val('canalDesde'));
+            if (val('canalHasta')) params.set('canalHasta', val('canalHasta'));
+            if (val('videoDesde')) params.set('videoDesde', val('videoDesde'));
+            if (val('videoHasta')) params.set('videoHasta', val('videoHasta'));
+            if (val('idioma')) params.set('idioma', val('idioma'));
+
+            datosActuales = [];
+            siguienteToken = null;
+            msgVolverKey = '';
+            resetearSeleccionResultados();
+            cont.innerHTML = `<div class="skeleton-msg">${t('skeleton_buscando')}</div>`;
+            document.getElementById('contador').textContent = '';
+            document.getElementById('barraSeleccion').style.display = 'none';
+            document.getElementById('barraVolver').style.display = 'none';
+            document.getElementById('overlayAnalisis').classList.remove('activo');
+            document.getElementById('overlayHistorial').classList.remove('activo');
+            document.getElementById('overlayMisBusquedas').classList.remove('activo');
+        }
+
+        boton.disabled = true;
+        botonVolver.disabled = true;
+        if (esContinuacion) botonVolver.textContent = '...'; else boton.textContent = '...';
+
+        try {
+            const resp = await fetch(`/api/outliers/buscar?${params.toString()}`);
+            if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+            const datos = await resp.json();
+
+            if (!esContinuacion) ultimosParams = params.toString();
+
+            const idsYaMostrados = new Set(datosActuales.map(o => o.id));
+            const nuevos = datos.resultados.filter(o => !idsYaMostrados.has(o.id));
+            datosActuales = datosActuales.concat(nuevos);
+            siguienteToken = datos.siguientePagina || null;
+
+            if (datos.sinPuntos) {
+                alert(idiomaUI === 'en'
+                  ? 'You ran out of points for today. They reload tomorrow.'
+                  : 'Te has quedado sin puntos por hoy. Se recargan mañana.');
+            }
+
+            if (!siguienteToken) msgVolverKey = 'msg_volver_sin_mas';
+            else if (esContinuacion && nuevos.length === 0) msgVolverKey = 'msg_volver_nada_nuevo';
+            else msgVolverKey = '';
+
+            pintarResultados();
+        } catch (e) {
+            if (esContinuacion) {
+                alert(`${t('error_fallo_buscar')} ${e.message}`);
+            } else {
+                ultimosParams = null;
+                cont.innerHTML = `<div class="error">${t('error_fallo_buscar')} ${e.message}</div>`;
+            }
+        } finally {
+            boton.disabled = false;
+            botonVolver.disabled = false;
+            boton.textContent = t('btn_buscar_outliers');
+            botonVolver.textContent = t('btn_volver_buscar');
+        }
+    }
+
+    document.getElementById('btnSubmit').addEventListener('click', () => ejecutarBusqueda(false));
+    document.getElementById('btnVolverBuscar').addEventListener('click', () => ejecutarBusqueda(true));
+
+    function pintarBotonSelTodoResultados() {
+        const btn = document.getElementById('btnSelTodoResultados');
+        const tarjetas = document.querySelectorAll('#resultados .tarjeta-historial');
+        const todas = tarjetas.length > 0 && tarjetas.length === seleccionResultados.size;
+        btn.style.display = modoSeleccionResultados ? '' : 'none';
+        btn.textContent = todas ? t('btn_deseleccionar_todo') : t('btn_seleccionar_todo');
+    }
+
+    document.getElementById('btnSeleccionarResultados').addEventListener('click', () => {
+        modoSeleccionResultados = !modoSeleccionResultados;
+        document.getElementById('btnSeleccionarResultados').textContent = modoSeleccionResultados ? t('btn_cancelar_seleccion') : t('btn_seleccionar');
+        if (!modoSeleccionResultados) {
+            seleccionResultados.clear();
+            document.querySelectorAll('#resultados .tarjeta-historial.seleccionada').forEach(t2 => t2.classList.remove('seleccionada'));
+        }
+        pintarBotonSelTodoResultados();
+    });
+
+    document.getElementById('btnSelTodoResultados').addEventListener('click', () => {
+        const tarjetas = document.querySelectorAll('#resultados .tarjeta-historial');
+        const todas = tarjetas.length > 0 && tarjetas.length === seleccionResultados.size;
+        if (todas) {
+            seleccionResultados.clear();
+            tarjetas.forEach(el => el.classList.remove('seleccionada'));
+        } else {
+            tarjetas.forEach(el => {
+                const id = Number(el.dataset.id);
+                seleccionResultados.add(id);
+                el.classList.add('seleccionada');
+            });
+        }
+        pintarBotonSelTodoResultados();
+    });
+
+    document.getElementById('resultados').addEventListener('click', (e) => {
+        const tarjeta = e.target.closest('.tarjeta-historial');
+        if (!tarjeta) return;
+        const id = Number(tarjeta.dataset.id);
+        if (modoSeleccionResultados) {
+            if (seleccionResultados.has(id)) {
+                seleccionResultados.delete(id);
+                tarjeta.classList.remove('seleccionada');
+            } else {
+                seleccionResultados.add(id);
+                tarjeta.classList.add('seleccionada');
+            }
+            pintarBotonSelTodoResultados();
+        } else {
+            window.open(tarjeta.dataset.url, '_blank');
+        }
+    });
+
+    document.getElementById('btnBorrarResultados').addEventListener('click', async () => {
+        if (!modoSeleccionResultados || seleccionResultados.size === 0) {
+            alert(t('alert_pulsa_seleccionar'));
+            return;
+        }
+        const ids = [...seleccionResultados];
+        if (!confirm(`${t('confirm_borrar_n')} ${ids.length} ${t('confirm_video_s')} ${t('confirm_borrar_db')} ${t('confirm_sin_deshacer')}`)) return;
+        try {
+            const resp = await fetch('/api/outliers/mis-busquedas/borrar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids)
+            });
+            if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+            datosActuales = datosActuales.filter(o => !seleccionResultados.has(o.id));
+            resetearSeleccionResultados();
+            pintarResultados();
+        } catch (e) {
+            alert(`${t('error_no_se_pudo_borrar')} ${e.message}`);
+        }
+    });
+
+    function actualizarContadorIA() {
+        document.getElementById('contadorSeleccionIA').textContent = seleccionIaIds.size;
+    }
+
+    document.getElementById('btnAbrirAnalisis').addEventListener('click', () => {
+        if (datosActuales.length === 0) { alert(t('alert_escribe_nicho')); return; }
+        seleccionIaIds.clear();
+        document.getElementById('gridSeleccionIA').innerHTML = datosActuales.map(o => tarjetaSeleccionIaHtml(o)).join('');
+        actualizarContadorIA();
+        document.getElementById('panelInforme').style.display = 'none';
+        actualizarEnlaceClave();
+        actualizarVisibilidadGuia();
+        document.getElementById('overlayAnalisis').classList.add('activo');
+    });
+    document.getElementById('cerrarAnalisis').addEventListener('click', () => {
+        document.getElementById('overlayAnalisis').classList.remove('activo');
+    });
+
+    document.getElementById('gridSeleccionIA').addEventListener('click', (e) => {
+        const tarjeta = e.target.closest('.tarjeta-historial');
+        if (!tarjeta) return;
+        const id = Number(tarjeta.dataset.id);
+        if (seleccionIaIds.has(id)) {
+            seleccionIaIds.delete(id);
+            tarjeta.classList.remove('seleccionada');
+        } else {
+            seleccionIaIds.add(id);
+            tarjeta.classList.add('seleccionada');
+        }
+        actualizarContadorIA();
+    });
+
+    function actualizarEnlaceClave() {
+        const p = document.getElementById('proveedorIA').value;
+        const a = document.getElementById('enlaceClave');
+        a.href = enlacesIA[p].url;
+        a.textContent = t('texto_conseguir_clave') + ' ' + enlacesIA[p][idiomaUI] + ' →';
+    }
+    function actualizarVisibilidadGuia() {
+        const p = document.getElementById('proveedorIA').value;
+        document.getElementById('abrirGuia').style.display = guiasData[idiomaUI][p] ? 'inline-block' : 'none';
+    }
+    document.getElementById('proveedorIA').addEventListener('change', () => { actualizarEnlaceClave(); actualizarVisibilidadGuia(); });
+
+    document.getElementById('btnEnviarAnalisis').addEventListener('click', () => {
+        if (seleccionIaIds.size === 0) { alert(t('alert_selecciona_un_video')); return; }
+        seleccionActual = datosActuales.filter(o => seleccionIaIds.has(o.id));
+        const proveedor = document.getElementById('proveedorIA').value;
+        const clave = document.getElementById('claveIA').value.trim();
+        if (!clave) { alert(t('alert_pega_clave')); return; }
+        llamarIa(proveedor, clave, enlacesIA[proveedor][idiomaUI]);
+    });
+
+    function renderInforme(texto) {
+        return texto.split('\n').map(linea => {
+            if (linea.startsWith('## ')) return `<h3>${linea.slice(3)}</h3>`;
+            if (linea.startsWith('- ')) return `<ul><li>${linea.slice(2)}</li></ul>`;
+            if (linea.trim() === '') return '';
+            return `<p>${linea}</p>`;
+        }).join('').replace(/<\/ul>\s*<ul>/g, '');
+    }
+
+    async function llamarIa(proveedor, claveCliente, etiqueta) {
+        const panel = document.getElementById('panelInforme');
+        panel.style.display = 'block';
+        panel.innerHTML = `<div class="skeleton-msg">${t('skeleton_analizando_1')} ${etiqueta}. ${t('skeleton_analizando_2')}</div>`;
+        try {
+            const resp = await fetch('/api/outliers/analizar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ videos: seleccionActual, proveedor, claveCliente })
+            });
+            if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+            const datos = await resp.json();
+            panel.innerHTML = `<span class="etiqueta-ia">${t('etiqueta_analizado_con')} ${etiqueta}</span>` + renderInforme(datos.informe);
+        } catch (e) {
+            panel.innerHTML = `<div class="error">${t('error_fallo_analizar')} ${e.message}</div>`;
+        }
+    }
+
+    function cargarGuia(proveedor) {
+        const datos = guiasData[idiomaUI][proveedor];
+        datos.pasos.forEach((paso, idx) => {
+            const n = idx + 1;
+            document.getElementById('tituloPaso' + n).textContent = paso.titulo;
+            document.getElementById('textoPaso' + n).textContent = paso.texto;
+            document.getElementById('imgPaso' + n).src = paso.img;
+        });
+        document.getElementById('enlaceGuia').href = enlacesIA[proveedor].url;
+        document.getElementById('botonPaso1').textContent = datos.pasos[0].boton;
+        document.getElementById('botonPaso2').textContent = datos.pasos[1].boton;
+        document.getElementById('finalizarGuia').textContent = datos.pasos[2].boton;
+    }
+
+    function mostrarPasoGuia(n) {
+        document.querySelectorAll('.wizard-paso').forEach(p => p.classList.toggle('activo', Number(p.dataset.paso) === n));
+        document.querySelectorAll('.paso-punto').forEach(p => p.classList.toggle('activo', Number(p.dataset.punto) <= n));
+    }
+    document.getElementById('abrirGuia').addEventListener('click', (e) => {
+        e.preventDefault();
+        cargarGuia(document.getElementById('proveedorIA').value);
+        mostrarPasoGuia(1);
+        document.getElementById('overlayGuia').classList.add('activo');
+    });
+    document.getElementById('cerrarGuia').addEventListener('click', () => document.getElementById('overlayGuia').classList.remove('activo'));
+    document.querySelectorAll('[data-siguiente]').forEach(btn => btn.addEventListener('click', () => mostrarPasoGuia(Number(btn.dataset.siguiente) + 1)));
+    document.querySelectorAll('[data-atras]').forEach(btn => btn.addEventListener('click', () => mostrarPasoGuia(Number(btn.dataset.atras) - 1)));
+    document.getElementById('finalizarGuia').addEventListener('click', () => {
+        document.getElementById('overlayGuia').classList.remove('activo');
+        document.getElementById('claveIA').focus();
+    });
+
+    document.querySelectorAll('.wizard-paso img').forEach(img => {
+        img.addEventListener('click', () => {
+            document.getElementById('lightboxImg').src = img.src;
+            document.getElementById('lightbox').classList.add('activo');
+        });
+    });
+    document.getElementById('lightbox').addEventListener('click', () => {
+        document.getElementById('lightbox').classList.remove('activo');
+    });
+
+    // --- Segundo plano ---
+
+    function construirFiltrosActuales() {
+        return {
+            query: val('nicho').trim(),
+            ratioMinimo: Number(val('ratioMinimo')) || 20,
+            vistasMinimas: Number(val('vistasMinimas')) || 0,
+            tipoContenido: tipoSeleccionado,
+            subsMinimo: val('subsMinimo') ? Number(val('subsMinimo')) : null,
+            subsMaximo: val('subsMaximo') ? Number(val('subsMaximo')) : null,
+            canalCreadoDesde: val('canalDesde') || null,
+            canalCreadoHasta: val('canalHasta') || null,
+            videoPublicadoDesde: val('videoDesde') || null,
+            videoPublicadoHasta: val('videoHasta') || null,
+            idioma: val('idioma') || null
+        };
+    }
+
+    function hora12a24(hora, ampm) {
+        let h = Number(hora);
+        if (ampm === 'AM') { if (h === 12) h = 0; }
+        else { if (h !== 12) h += 12; }
+        return h;
+    }
+
+    document.getElementById('btnFondo').addEventListener('click', () => {
+        document.getElementById('btnFondo').classList.add('on');
+        document.getElementById('btnFondo').classList.remove('off');
+        document.getElementById('btnAhora').classList.add('off');
+        document.getElementById('btnAhora').classList.remove('on');
+        document.getElementById('panelSegundoPlano').style.display = 'block';
+        cargarEstadoSegundoPlano();
+    });
+    document.getElementById('btnAhora').addEventListener('click', () => {
+        document.getElementById('btnAhora').classList.add('on');
+        document.getElementById('btnAhora').classList.remove('off');
+        document.getElementById('btnFondo').classList.add('off');
+        document.getElementById('btnFondo').classList.remove('on');
+        document.getElementById('panelSegundoPlano').style.display = 'none';
+    });
+
+    function mostrarErrorFranja(mensaje) {
+        const errorBox = document.getElementById('errorFranja');
+        errorBox.textContent = mensaje;
+        errorBox.style.display = 'block';
+        errorBox.classList.remove('error-sacudir');
+        void errorBox.offsetWidth;
+        errorBox.classList.add('error-sacudir');
+    }
+
+    async function activarSegundoPlano(horaInicio, horaFin, frecuenciaMinutos, empezarAhora, fechaInicio, fechaFin) {
+        const nicho = val('nicho').trim();
+        if (!nicho) { alert(t('alert_escribe_nicho')); return; }
+        const body = {
+            filtros: construirFiltrosActuales(),
+            fechaInicio: fechaInicio || null,
+            fechaFin: fechaFin || null,
+            horaInicio, horaFin,
+            frecuenciaMinutos: frecuenciaMinutos || 60,
+            empezarAhora
+        };
+        try {
+            const resp = await fetch('/api/outliers/segundo-plano', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+            });
+            if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+            await resp.json();
+            if (empezarAhora) {
+                alert(t('alert_busqueda_inmediata'));
+            }
+            cargarEstadoSegundoPlano();
+        } catch (e) {
+            alert(`${t('alert_no_se_pudo_activar')} ${e.message}`);
+        }
+    }
+
+    document.getElementById('btnActivarFranja').addEventListener('click', () => {
+        if (!rangoInicio || !rangoFin) {
+            mostrarErrorFranja(idiomaUI === 'en' ? 'Choose the start day and end day on the calendar above first.' : 'Elige primero el día de inicio y el día final en el calendario de arriba.');
+            return;
+        }
+        const hi = val('horaInicioFondo'), hf = val('horaFinFondo');
+        if (hi === '' || hf === '' || Number(hi) < 1 || Number(hi) > 12 || Number(hf) < 1 || Number(hf) > 12) {
+            mostrarErrorFranja(idiomaUI === 'en' ? 'Enter a valid hour (1-12) in both time window fields.' : 'Pon una hora válida (1-12) en los dos campos de la franja horaria.');
+            return;
+        }
+        document.getElementById('errorFranja').style.display = 'none';
+        const horaInicio = hora12a24(hi, val('ampmInicioFondo'));
+        const horaFin = hora12a24(hf, val('ampmFinFondo'));
+        const frecuenciaMinutos = Number(val('frecuenciaMinutos'));
+        activarSegundoPlano(horaInicio, horaFin, frecuenciaMinutos, false, aISO(rangoInicio), aISO(rangoFin));
+    });
+    document.getElementById('btnEmpezarAhora').addEventListener('click', () => {
+        const frecuenciaMinutos = Number(val('frecuenciaMinutos'));
+        activarSegundoPlano(null, null, frecuenciaMinutos, true, null, null);
+    });
+    document.getElementById('btnDesactivarFondo').addEventListener('click', async () => {
+        const btn = document.getElementById('btnDesactivarFondo');
+        btn.disabled = true;
+        const textoOriginal = btn.textContent;
+        btn.textContent = idiomaUI === 'en' ? 'Stopping...' : 'Deteniendo...';
+        try {
+            const resp = await fetch('/api/outliers/segundo-plano/detener', {
+                method: 'POST', credentials: 'same-origin'
+            });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            await cargarEstadoSegundoPlano();
+        } catch (e) {
+            alert((idiomaUI === 'en' ? 'Could not stop: ' : 'No se pudo detener: ') + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = textoOriginal;
+        }
+    });
+
+    function formatearFechaISO(iso) {
+        const [a, m, d] = iso.split('-');
+        return `${d}/${m}/${a}`;
+    }
+    function etiquetaFrecuencia(min) {
+        const opcion = OPCIONES_FRECUENCIA.find(o => o.min === Number(min));
+        return opcion ? opcion[idiomaUI] : (min + ' min');
+    }
+
+    async function cargarEstadoSegundoPlano() {
+        const caja = document.getElementById('estadoSegundoPlano');
+        const btnDesactivar = document.getElementById('btnDesactivarFondo');
+        const horaAhora = new Date().getHours();
+        try {
+            const resp = await fetch('/api/outliers/segundo-plano');
+            const estado = await resp.json();
+            if (estado.activa) {
+                const franja = (estado.horaInicio != null && estado.horaFin != null)
+                    ? `${t('estado_franja_de')} ${estado.horaInicio}h ${t('estado_franja_a')} ${estado.horaFin}h`
+                    : t('estado_franja_sin');
+                const rango = (estado.fechaInicio && estado.fechaFin)
+                    ? `${t('estado_rango_del')} ${formatearFechaISO(estado.fechaInicio)} ${t('estado_rango_al')} ${formatearFechaISO(estado.fechaFin)}`
+                    : t('estado_rango_sin');
+                const frecuenciaTxt = etiquetaFrecuencia(estado.frecuenciaMinutos || 60);
+                caja.textContent = `${t('estado_activo_prefijo')} "${estado.nicho}" ${t('estado_cada')} ${frecuenciaTxt}, ${franja}, ${rango}. (${t('estado_hora_navegador')} ${horaAhora}${t('estado_h_navegador_sufijo')})`;
+                btnDesactivar.style.display = 'inline-block';
+            } else {
+                caja.textContent = `${t('estado_inactivo')} (${t('estado_hora_navegador')} ${horaAhora}${t('estado_h_navegador_sufijo')})`;
+                btnDesactivar.style.display = 'none';
+            }
+        } catch (e) {
+            caja.textContent = t('no_se_pudo_cargar_estado');
+        }
+    }
+
+    // --- Frecuencia dinámica según la franja horaria ---
+
+    function calcularMinutosVentana(horaInicio, horaFin) {
+        if (horaInicio === horaFin) return 1440;
+        if (horaFin > horaInicio) return (horaFin - horaInicio) * 60;
+        return (24 - horaInicio + horaFin) * 60;
+    }
+
+    function actualizarOpcionesFrecuencia() {
+        const horaInicio24 = hora12a24(val('horaInicioFondo') || 12, val('ampmInicioFondo'));
+        const horaFin24 = hora12a24(val('horaFinFondo') || 12, val('ampmFinFondo'));
+        const ventanaMin = calcularMinutosVentana(horaInicio24, horaFin24);
+
+        const select = document.getElementById('frecuenciaMinutos');
+        const valorPrevio = select.value || '60';
+
+        const disponibles = OPCIONES_FRECUENCIA.filter(o => o.min <= ventanaMin);
+        select.innerHTML = disponibles.map(o => `<option value="${o.min}">${o[idiomaUI]}</option>`).join('');
+
+        if (disponibles.some(o => String(o.min) === valorPrevio)) {
+            select.value = valorPrevio;
+        } else if (disponibles.length) {
+            select.value = disponibles[disponibles.length - 1].min;
+        }
+    }
+
+    ['horaInicioFondo', 'ampmInicioFondo', 'horaFinFondo', 'ampmFinFondo'].forEach(id => {
+        document.getElementById(id).addEventListener('input', actualizarOpcionesFrecuencia);
+        document.getElementById(id).addEventListener('change', actualizarOpcionesFrecuencia);
+    });
+
+    actualizarOpcionesFrecuencia();
+
+    // --- Calendario de rango ---
+
+    const HOY_CAL = new Date(); HOY_CAL.setHours(0, 0, 0, 0);
+    const FECHA_MAX_RANGO = new Date(HOY_CAL.getFullYear() + 1, 11, 31);
+    let calMesActual = new Date(HOY_CAL.getFullYear(), HOY_CAL.getMonth(), 1);
+    let rangoInicio = null;
+    let rangoFin = null;
+
+    function aISO(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function formatearFechaCorta(d) {
+        return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    }
+
+    function pintarCalendario() {
+        const cont = document.getElementById('calRango');
+        const primerDiaMes = new Date(calMesActual.getFullYear(), calMesActual.getMonth(), 1);
+        const ultimoDiaMes = new Date(calMesActual.getFullYear(), calMesActual.getMonth() + 1, 0);
+        const diaSemanaInicio = (primerDiaMes.getDay() + 6) % 7;
+
+        let celdas = '';
+        for (let i = 0; i < diaSemanaInicio; i++) celdas += `<div class="cal-dia cal-vacio"></div>`;
+        for (let dia = 1; dia <= ultimoDiaMes.getDate(); dia++) {
+            const fecha = new Date(calMesActual.getFullYear(), calMesActual.getMonth(), dia);
+            const deshabilitado = fecha < HOY_CAL || fecha > FECHA_MAX_RANGO;
+            let clases = 'cal-dia';
+            if (deshabilitado) clases += ' cal-deshabilitado';
+            if (rangoInicio && fecha.getTime() === rangoInicio.getTime()) clases += ' cal-inicio';
+            if (rangoFin && fecha.getTime() === rangoFin.getTime()) clases += ' cal-fin';
+            if (rangoInicio && rangoFin && fecha > rangoInicio && fecha < rangoFin) clases += ' cal-en-rango';
+            if (fecha.getTime() === HOY_CAL.getTime()) clases += ' cal-hoy';
+            celdas += `<div class="${clases}" data-fecha="${aISO(fecha)}">${dia}</div>`;
+        }
+
+        const esMesMinimo = calMesActual.getFullYear() === HOY_CAL.getFullYear() && calMesActual.getMonth() === HOY_CAL.getMonth();
+        const esMesMaximo = calMesActual.getFullYear() === FECHA_MAX_RANGO.getFullYear() && calMesActual.getMonth() === FECHA_MAX_RANGO.getMonth();
+
+        cont.innerHTML = `
+            <div class="cal-header">
+                <button type="button" class="cal-nav-btn" id="calAnterior" ${esMesMinimo ? 'disabled' : ''}>&#8249;</button>
+                <span class="cal-titulo">${MESES_CAL[idiomaUI][calMesActual.getMonth()]} ${calMesActual.getFullYear()}</span>
+                <button type="button" class="cal-nav-btn" id="calSiguiente" ${esMesMaximo ? 'disabled' : ''}>&#8250;</button>
+            </div>
+            <div class="cal-semana">${DIAS_SEMANA_CAL[idiomaUI].map(d => `<div class="cal-dia-nombre">${d}</div>`).join('')}</div>
+            <div class="cal-grid">${celdas}</div>
+        `;
+
+        document.getElementById('calAnterior').addEventListener('click', () => {
+            calMesActual = new Date(calMesActual.getFullYear(), calMesActual.getMonth() - 1, 1);
+            pintarCalendario();
+        });
+        document.getElementById('calSiguiente').addEventListener('click', () => {
+            calMesActual = new Date(calMesActual.getFullYear(), calMesActual.getMonth() + 1, 1);
+            pintarCalendario();
+        });
+        cont.querySelectorAll('.cal-dia:not(.cal-vacio):not(.cal-deshabilitado)').forEach(el => {
+            el.addEventListener('click', () => {
+                const [a, m, d] = el.dataset.fecha.split('-').map(Number);
+                const fecha = new Date(a, m - 1, d);
+                if (!rangoInicio || rangoFin) {
+                    rangoInicio = fecha; rangoFin = null;
+                } else if (fecha < rangoInicio) {
+                    rangoInicio = fecha; rangoFin = null;
+                } else {
+                    rangoFin = fecha;
+                }
+                actualizarTextoRango();
+                pintarCalendario();
+            });
+        });
+    }
+
+    function actualizarTextoRango() {
+        const texto = document.getElementById('calTextoRango');
+        if (rangoInicio && rangoFin) {
+            texto.textContent = `${t('cal_del')} ${formatearFechaCorta(rangoInicio)} ${t('cal_al')} ${formatearFechaCorta(rangoFin)}`;
+        } else if (rangoInicio) {
+            texto.textContent = `${t('cal_desde')} ${formatearFechaCorta(rangoInicio)} — ${t('cal_elige_fin')}`;
+        } else {
+            texto.textContent = t('cal_elige_inicio');
+        }
+    }
+
+    pintarCalendario();
+    actualizarTextoRango();
+
+    // --- Listas: Historial (segundo plano) y Mis búsquedas (búsquedas manuales) ---
+
+    function crearPanelLista(cfg) {
+        const overlay = document.getElementById(cfg.overlayId);
+        const grid = document.getElementById(cfg.gridId);
+        const btnSel = document.getElementById(cfg.btnSelId);
+        const btnBorrar = document.getElementById(cfg.btnBorrarId);
+        const btnSelTodo = cfg.btnSelTodoId ? document.getElementById(cfg.btnSelTodoId) : null;
+        let modoSeleccion = false;
+        const seleccion = new Set();
+
+        function todasSeleccionadas() {
+            const tarjetas = grid.querySelectorAll('.tarjeta-historial');
+            return tarjetas.length > 0 && tarjetas.length === seleccion.size;
+        }
+
+        function pintarBotones() {
+            btnSel.textContent = modoSeleccion ? t('btn_cancelar_seleccion') : t('btn_seleccionar');
+            btnBorrar.textContent = modoSeleccion ? t('btn_borrar_seleccionados') : t(cfg.keyBorrarTodo);
+            if (btnSelTodo) {
+                btnSelTodo.style.display = modoSeleccion ? '' : 'none';
+                btnSelTodo.textContent = todasSeleccionadas() ? t('btn_deseleccionar_todo') : t('btn_seleccionar_todo');
+            }
+        }
+
+        async function cargar() {
+            modoSeleccion = false;
+            seleccion.clear();
+            pintarBotones();
+            grid.innerHTML = `<div class="skeleton-msg">${t(cfg.keyCargando)}</div>`;
+            try {
+                const resp = await fetch(cfg.urlListar);
+                if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+                const datos = await resp.json();
+                grid.innerHTML = datos.length
+                    ? datos.map(o => tarjetaHistorialHtml(o)).join('')
+                    : `<div class="vacio">${t(cfg.keyVacio)}</div>`;
+            } catch (e) {
+                grid.innerHTML = `<div class="error">${t('error_fallo_cargar_historial')} ${e.message}</div>`;
+            }
+        }
+
+        function abrir() {
+            overlay.classList.add('activo');
+            cargar();
+        }
+
+        function refrescarSiAbierto() {
+            if (overlay.classList.contains('activo')) cargar();
+        }
+
+        document.getElementById(cfg.btnAbrirId).addEventListener('click', abrir);
+        document.getElementById(cfg.btnCerrarId).addEventListener('click', () => overlay.classList.remove('activo'));
+
+        btnSel.addEventListener('click', () => {
+            modoSeleccion = !modoSeleccion;
+            pintarBotones();
+            if (!modoSeleccion) {
+                seleccion.clear();
+                grid.querySelectorAll('.tarjeta-historial.seleccionada').forEach(el => el.classList.remove('seleccionada'));
+            }
+        });
+
+        grid.addEventListener('click', (e) => {
+            const tarjeta = e.target.closest('.tarjeta-historial');
+            if (!tarjeta) return;
+            const id = Number(tarjeta.dataset.id);
+            if (modoSeleccion) {
+                if (seleccion.has(id)) {
+                    seleccion.delete(id);
+                    tarjeta.classList.remove('seleccionada');
+                } else {
+                    seleccion.add(id);
+                    tarjeta.classList.add('seleccionada');
+                }
+            } else {
+                window.open(tarjeta.dataset.url, '_blank');
+            }
+        });
+
+        btnBorrar.addEventListener('click', async () => {
+            let ids;
+            if (modoSeleccion) {
+                ids = [...seleccion];
+                if (ids.length === 0) { alert(t('alert_selecciona_un_video')); return; }
+                if (!confirm(`${t('confirm_borrar_historial_seleccion')} ${ids.length} ${t(cfg.keyConfirmSel)} ${t('confirm_sin_deshacer')}`)) return;
+            } else {
+                ids = [...grid.querySelectorAll('.tarjeta-historial')].map(el => Number(el.dataset.id));
+                if (ids.length === 0) { alert(t(cfg.keyAlertVacio)); return; }
+                if (!confirm(`${t(cfg.keyConfirmTodo)} (${ids.length})? ${t('confirm_sin_deshacer')}`)) return;
+            }
+            try {
+                const resp = await fetch(cfg.urlBorrar, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids)
+                });
+                if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
+                seleccion.clear();
+                cargar();
+            } catch (e) {
+                alert(`${t('error_no_se_pudo_borrar')} ${e.message}`);
+            }
+        });
+
+        if (btnSelTodo) {
+            btnSelTodo.addEventListener('click', () => {
+                const tarjetas = grid.querySelectorAll('.tarjeta-historial');
+                if (todasSeleccionadas()) {
+                    seleccion.clear();
+                    tarjetas.forEach(el => el.classList.remove('seleccionada'));
+                } else {
+                    tarjetas.forEach(el => {
+                        const id = Number(el.dataset.id);
+                        seleccion.add(id);
+                        el.classList.add('seleccionada');
+                    });
+                }
+                pintarBotones();
+            });
+        }
+
+        return { abrir, refrescarSiAbierto, pintarBotones };
+    }
+
+    const historialPanel = crearPanelLista({
+        overlayId: 'overlayHistorial', gridId: 'historial',
+        btnSelId: 'btnSeleccionarHistorial', btnSelTodoId: 'btnSelTodoHistorial', btnBorrarId: 'btnBorrarHistorial',
+        btnAbrirId: 'btnHistorial', btnCerrarId: 'cerrarHistorial',
+        urlListar: '/api/outliers/historial', urlBorrar: '/api/outliers/historial/borrar',
+        keyBorrarTodo: 'btn_borrar_historial', keyCargando: 'skeleton_cargando_historial', keyVacio: 'vacio_historial',
+        keyConfirmTodo: 'confirm_borrar_todo_historial', keyConfirmSel: 'confirm_del_historial',
+        keyAlertVacio: 'alert_historial_vacio'
+    });
+
+    const misBusquedasPanel = crearPanelLista({
+        overlayId: 'overlayMisBusquedas', gridId: 'misBusquedas',
+        btnSelId: 'btnSeleccionarMis', btnSelTodoId: 'btnSelTodoMis', btnBorrarId: 'btnBorrarMis',
+        btnAbrirId: 'btnMisBusquedas', btnCerrarId: 'cerrarMis',
+        urlListar: '/api/outliers/mis-busquedas', urlBorrar: '/api/outliers/mis-busquedas/borrar',
+        keyBorrarTodo: 'btn_borrar_mis_busquedas', keyCargando: 'skeleton_cargando_mis_busquedas', keyVacio: 'vacio_mis_busquedas',
+        keyConfirmTodo: 'confirm_borrar_todo_mis_busquedas', keyConfirmSel: 'confirm_del_mis_busquedas',
+        keyAlertVacio: 'alert_mis_busquedas_vacio'
+    });
+
+    // --- Validaciones de inputs numéricos y de fecha ---
+
+    document.querySelectorAll('input[type="number"]').forEach(inp => {
+        inp.addEventListener('keydown', e => {
+            if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') e.preventDefault();
+        });
+        inp.addEventListener('input', () => {
+            if (inp.value === '') return;
+            const minimo = Number(inp.min || 0);
+            const maximo = inp.max ? Number(inp.max) : null;
+            let n = Number(inp.value);
+            if (n < minimo) n = minimo;
+            if (maximo !== null && n > maximo) n = maximo;
+            if (n !== Number(inp.value)) inp.value = n;
+        });
+    });
+
+    // --- Selector de fecha propio ---
+    // El calendario nativo del navegador siempre sale en el idioma del navegador (por eso "Hoy"/"Borrar"
+    // seguían en español con la página en inglés), así que usamos uno propio que sí sigue el idioma elegido.
+    // El valor real (formato ISO yyyy-mm-dd) vive en un <input type="hidden"> con el mismo id de siempre.
+
+    const FECHA_MIN_YT = new Date(2005, 1, 14);   // antes de que existiera YouTube no hay nada que buscar
+    const dp = { el: document.createElement('div'), target: null, mes: null };
+    dp.el.className = 'datepicker';
+    document.body.appendChild(dp.el);
+
+    function parseISO(iso) {
+        const [a, m, d] = iso.split('-').map(Number);
+        return new Date(a, m - 1, d);
+    }
+
+    function pintarCampoFecha(hidden) {
+        const visible = document.querySelector(`[data-fecha-target="${hidden.id}"]`);
+        visible.value = hidden.value ? formatearFechaCorta(parseISO(hidden.value)) : '';
+    }
+
+    function cerrarDatepicker() {
+        dp.el.style.display = 'none';
+        dp.target = null;
+    }
+
+    function pintarDatepicker() {
+        const anio = dp.mes.getFullYear();
+        const mes = dp.mes.getMonth();
+        const diasMes = new Date(anio, mes + 1, 0).getDate();
+        const offset = (new Date(anio, mes, 1).getDay() + 6) % 7;
+        const elegido = dp.target.value;
+
+        let celdas = '';
+        for (let i = 0; i < offset; i++) celdas += '<div class="cal-dia cal-vacio"></div>';
+        for (let dia = 1; dia <= diasMes; dia++) {
+            const f = new Date(anio, mes, dia);
+            const iso = aISO(f);
+            let clases = 'cal-dia';
+            if (f < FECHA_MIN_YT || f > HOY_CAL) clases += ' cal-deshabilitado';
+            if (iso === elegido) clases += ' cal-inicio';
+            if (f.getTime() === HOY_CAL.getTime()) clases += ' cal-hoy';
+            celdas += `<div class="${clases}" data-iso="${iso}">${dia}</div>`;
+        }
+
+        const opcionesMes = MESES_CAL[idiomaUI].map((n, i) => `<option value="${i}"${i === mes ? ' selected' : ''}>${n}</option>`).join('');
+        let opcionesAnio = '';
+        for (let y = HOY_CAL.getFullYear(); y >= FECHA_MIN_YT.getFullYear(); y--) {
+            opcionesAnio += `<option value="${y}"${y === anio ? ' selected' : ''}>${y}</option>`;
+        }
+        const esMesMin = anio === FECHA_MIN_YT.getFullYear() && mes === FECHA_MIN_YT.getMonth();
+        const esMesMax = anio === HOY_CAL.getFullYear() && mes === HOY_CAL.getMonth();
+
+        dp.el.innerHTML = `
+            <div class="cal-header">
+                <button type="button" class="cal-nav-btn" data-dp="prev" ${esMesMin ? 'disabled' : ''}>&#8249;</button>
+                <div style="display:flex; gap:6px;">
+                    <select data-dp="mes">${opcionesMes}</select>
+                    <select data-dp="anio">${opcionesAnio}</select>
+                </div>
+                <button type="button" class="cal-nav-btn" data-dp="next" ${esMesMax ? 'disabled' : ''}>&#8250;</button>
+            </div>
+            <div class="cal-semana">${DIAS_SEMANA_CAL[idiomaUI].map(d => `<div class="cal-dia-nombre">${d}</div>`).join('')}</div>
+            <div class="cal-grid">${celdas}</div>
+            <div class="dp-pie">
+                <button type="button" class="btn-ia" style="background:#1e293b;" data-dp="borrar">${t('dp_borrar')}</button>
+                <button type="button" class="btn-ia" style="background:#1e293b;" data-dp="hoy">${t('dp_hoy')}</button>
+            </div>`;
+    }
+
+    function elegirFecha(iso) {
+        dp.target.value = iso;
+        pintarCampoFecha(dp.target);
+        cerrarDatepicker();
+    }
+
+    function abrirDatepicker(visible) {
+        const hidden = document.getElementById(visible.dataset.fechaTarget);
+        dp.target = hidden;
+        const base = hidden.value ? parseISO(hidden.value) : HOY_CAL;
+        dp.mes = new Date(base.getFullYear(), base.getMonth(), 1);
+        pintarDatepicker();
+
+        dp.el.style.display = 'block';
+        const rect = visible.getBoundingClientRect();
+        const margen = 10;
+        let izquierda = rect.left;
+        if (izquierda + dp.el.offsetWidth > window.innerWidth - margen) izquierda = window.innerWidth - margen - dp.el.offsetWidth;
+        let arriba = rect.bottom + 6;
+        if (arriba + dp.el.offsetHeight > window.innerHeight - margen) arriba = Math.max(margen, rect.top - dp.el.offsetHeight - 6);
+        dp.el.style.left = izquierda + 'px';
+        dp.el.style.top = arriba + 'px';
+    }
+
+    dp.el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const dia = e.target.closest('.cal-dia[data-iso]:not(.cal-deshabilitado)');
+        if (dia) { elegirFecha(dia.dataset.iso); return; }
+        const btn = e.target.closest('button[data-dp]');
+        if (!btn || btn.disabled) return;
+        const accion = btn.dataset.dp;
+        if (accion === 'borrar') { elegirFecha(''); return; }
+        if (accion === 'hoy') { elegirFecha(aISO(HOY_CAL)); return; }
+        const desplazamiento = accion === 'prev' ? -1 : 1;
+        dp.mes = new Date(dp.mes.getFullYear(), dp.mes.getMonth() + desplazamiento, 1);
+        pintarDatepicker();
+    });
+
+    dp.el.addEventListener('change', (e) => {
+        if (!e.target.matches('select[data-dp]')) return;
+        const mes = Number(dp.el.querySelector('select[data-dp="mes"]').value);
+        const anio = Number(dp.el.querySelector('select[data-dp="anio"]').value);
+        dp.mes = new Date(anio, mes, 1);
+        pintarDatepicker();
+    });
+
+    document.querySelectorAll('.fecha-visible').forEach(visible => {
+        visible.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (dp.target && dp.target.id === visible.dataset.fechaTarget) cerrarDatepicker();
+            else abrirDatepicker(visible);
+        });
+    });
+
+    document.addEventListener('click', () => { if (dp.target) cerrarDatepicker(); });
+    window.addEventListener('resize', () => { if (dp.target) cerrarDatepicker(); });
+    document.querySelector('.sidebar').addEventListener('scroll', () => { if (dp.target) cerrarDatepicker(); });
+
+    // --- Tooltip compartido ---
+
+    const tooltipGlobal = document.createElement('div');
+    tooltipGlobal.className = 'tooltip-global';
+    document.body.appendChild(tooltipGlobal);
+
+    document.querySelectorAll('.ayuda[data-tooltip-es]').forEach(icono => {
+        icono.addEventListener('mouseenter', () => {
+            tooltipGlobal.textContent = icono.dataset.tooltip;
+            tooltipGlobal.style.display = 'block';
+            const rect = icono.getBoundingClientRect();
+            const anchoTooltip = tooltipGlobal.offsetWidth;
+            const margen = 10;
+            let izquierda = rect.left + rect.width / 2 - anchoTooltip / 2;
+            if (izquierda < margen) izquierda = margen;
+            if (izquierda + anchoTooltip > window.innerWidth - margen) izquierda = window.innerWidth - margen - anchoTooltip;
+            let arriba = rect.top - tooltipGlobal.offsetHeight - 10;
+            if (arriba < margen) arriba = rect.bottom + 10;
+            tooltipGlobal.style.left = izquierda + 'px';
+            tooltipGlobal.style.top = arriba + 'px';
+        });
+        icono.addEventListener('mouseleave', () => {
+            tooltipGlobal.style.display = 'none';
+        });
+    });
+
+    // --- Inicializar idioma guardado ---
+    aplicarIdioma(idiomaUI);
+</script>
+
+<script>
+  // Limpia valores que Chrome haya metido en inputs por autocompletado antes del readonly.
+  window.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.sidebar input').forEach(inp => {
+      if (inp.value && inp.value.includes('@')) inp.value = '';
+    });
+  });
+</script>
+
+<div id="overlayBloqueo">
+  <div class="bloqueo-caja">
+    <h2>🔒 Tu acceso ha expirado</h2>
+    <p>Para seguir usando NicheHunter necesitas canjear un código de regalo o suscribirte.</p>
+    <label for="inputCodigo">¿Tienes un código?</label>
+    <input id="inputCodigo" type="text" placeholder="REGALO-XXXXXX" autocomplete="off" maxlength="20">
+    <button class="btn-canjear" id="btnCanjear">Canjear código</button>
+    <button class="btn-suscribirse" id="btnSuscribirse">Suscribirse (próximamente)</button>
+    <div id="msgCodigo"></div>
+  </div>
+</div>
+<script>
+  function mostrarBloqueo() { document.getElementById('overlayBloqueo').classList.add('ver'); }
+  function ocultarBloqueo() { document.getElementById('overlayBloqueo').classList.remove('ver'); }
+  document.getElementById('btnCanjear').addEventListener('click', async () => {
+    const codigo = document.getElementById('inputCodigo').value.trim().toUpperCase();
+    const msg = document.getElementById('msgCodigo');
+    msg.innerHTML = '';
+    if (!codigo) { msg.innerHTML = '<div class="msg-err">Escribe un código.</div>'; return; }
+    try {
+      const resp = await fetch('/api/auth/canjear-codigo?codigo=' + encodeURIComponent(codigo), {
+        method: 'POST', credentials: 'same-origin'
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        msg.innerHTML = '<div class="msg-ok">¡Listo! Tu acceso expira el ' + data.accesoExpiraEn.replace('T',' ').substring(0,16) + '.</div>';
+        setTimeout(() => { ocultarBloqueo(); if (window.actualizarCabecera) window.actualizarCabecera(); }, 1500);
+      } else {
+        msg.innerHTML = '<div class="msg-err">' + (data.error || 'Código no válido.') + '</div>';
+      }
+    } catch (e) { msg.innerHTML = '<div class="msg-err">Error: ' + e.message + '</div>'; }
+  });
+  document.getElementById('btnSuscribirse').addEventListener('click', () => {
+    alert('La suscripción estará disponible en breve en Whop.');
+  });
+</script>
+</body>
+</html>

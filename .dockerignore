@@ -1,0 +1,11 @@
+# No incluir en la imagen Docker nada que no sea el código fuente
+.gradle/
+build/
+.idea/
+*.iml
+*.log
+app.log
+_backup_2026-12-18_antes_de_cambios/
+.git/
+.gitignore
+README.md

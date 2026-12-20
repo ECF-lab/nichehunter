@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<title>Crear cuenta · NicheHunter</title>
+<style>
+  body { margin:0; font-family: -apple-system, system-ui, Segoe UI, sans-serif;
+         background:#0b1020; color:#e6e9f2; min-height:100vh;
+         display:flex; align-items:center; justify-content:center; }
+  .box { background:#121833; padding:34px 32px; border-radius:14px;
+         width:340px; box-shadow:0 6px 24px rgba(0,0,0,0.35); }
+  h1 { margin:0 0 6px; font-size:22px; }
+  .sub { margin:0 0 24px; color:#8892b0; font-size:13px; }
+  label { display:block; font-size:12px; color:#8892b0; margin:12px 0 6px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #223;
+          background:#0b1020; color:#e6e9f2; font-size:14px; box-sizing:border-box; }
+  button { width:100%; margin-top:20px; padding:11px; border:0; border-radius:8px;
+           background:linear-gradient(90deg,#4cc3ff,#8a5cff); color:#fff; font-weight:600; cursor:pointer; }
+  .alt { margin-top:16px; text-align:center; font-size:13px; color:#8892b0; }
+  .alt a { color:#4cc3ff; text-decoration:none; }
+  .msg { padding:10px 12px; border-radius:8px; font-size:13px; margin-top:12px; }
+  .msg-err { background:#3a1620; color:#ffb4c1; }
+  .hint { font-size:11px; color:#607088; margin-top:6px; }
+</style>
+</head>
+<body>
+  <form class="box" method="post" action="/api/auth/registro">
+    <h1>Crear cuenta</h1>
+    <p class="sub">NicheHunter</p>
+
+    <div th:if="${error}" class="msg msg-err" th:text="${error}">error</div>
+
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" required>
+
+    <label for="password">Contraseña</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required>
+    <div class="hint">Mínimo 8 caracteres.</div>
+
+    <button type="submit">Crear cuenta</button>
+
+    <p class="alt">¿Ya tienes cuenta? <a href="/login">Iniciar sesión</a></p>
+    <p class="alt" style="margin-top:22px;font-size:11px;color:#607088;">
+      <a href="/legal/terminos">Términos</a> · <a href="/legal/privacidad">Privacidad</a>
+    </p>
+  </form>
+</body>
+</html>
