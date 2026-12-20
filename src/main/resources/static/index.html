@@ -540,6 +540,7 @@
         <button class="btn-ia" id="btnAbrirAnalisis" data-i18n="btn_analizar_ia">Analizar con IA</button>
     </div>
 
+    <div id="resumenFiltros" style="display:none; font-size:13px; line-height:1.55; color:#8a94ad; margin:0 0 14px;"></div>
     <div class="grid" id="resultados">
         <div class="vacio" data-i18n="vacio_inicial">Escribe un nicho y pulsa "Buscar outliers" para empezar.</div>
     </div>
@@ -995,6 +996,7 @@
 
     let tipoSeleccionado = "TODOS";
     let datosActuales = [];
+    let resumenAcum = null;   // cuántos vídeos se revisaron y qué filtro descartó cada uno (acumulado entre "Buscar" y "Volver a buscar")
     let seleccionActual = [];
     let modoSeleccionResultados = false;
     let seleccionResultados = new Set();
@@ -1120,6 +1122,37 @@
         document.getElementById('barraVolver').style.display = (siguienteToken || msgVolverKey) ? 'block' : 'none';
         document.getElementById('btnVolverBuscar').style.display = siguienteToken ? 'inline-block' : 'none';
         pintarMsgVolver();
+        pintarResumenFiltros();
+    }
+
+    // Resumen bajo el contador: cuántos vídeos se revisaron y qué filtro descartó más, con una sugerencia si salen pocos.
+    function pintarResumenFiltros() {
+        const el = document.getElementById('resumenFiltros');
+        if (!el) return;
+        const r = resumenAcum;
+        if (!r || !r.revisados) { el.style.display = 'none'; el.innerHTML = ''; return; }
+        const en = idiomaUI === 'en';
+        const causas = [
+            ['porFechaCanal', en ? 'channel creation date' : 'fecha de creación del canal', en ? 'Loosen or clear "Channel created".' : 'Afloja o borra "Canal creado".'],
+            ['porSubs', en ? 'subscriber range' : 'rango de suscriptores', en ? 'Raise "Max subs" or lower "Min subs".' : 'Sube "Subs máx." o baja "Subs mín.".'],
+            ['porRatio', en ? 'minimum ratio' : 'ratio mínimo', en ? 'Lower the minimum ratio (try 5-10).' : 'Baja el ratio mínimo (prueba 5-10).'],
+            ['porVistas', en ? 'minimum views' : 'vistas mínimas', en ? 'Lower the minimum views.' : 'Baja las vistas mínimas.'],
+            ['porFechaVideo', en ? 'video upload date' : 'fecha de subida del vídeo', en ? 'Widen "Video uploaded".' : 'Amplía "Vídeo subido".'],
+            ['porTipo', en ? 'content type' : 'tipo de contenido', en ? 'Switch the type to "All".' : 'Cambia el tipo a "Todos".']
+        ];
+        const lista = causas.filter(c => (r[c[0]] || 0) > 0).sort((a, b) => r[b[0]] - r[a[0]]);
+        let html = en
+            ? `<strong>${r.revisados}</strong> videos reviewed.`
+            : `Se revisaron <strong>${r.revisados}</strong> vídeos.`;
+        if (lista.length) {
+            html += (en ? ' Discarded: ' : ' Descartados: ')
+                  + lista.map(c => `${r[c[0]]} ${en ? 'by' : 'por'} ${c[1]}`).join(' · ') + '.';
+        }
+        if (datosActuales.length < 10 && lista.length) {
+            html += ` <strong>${en ? 'Tip:' : 'Sugerencia:'}</strong> ${lista[0][2]}`;
+        }
+        el.innerHTML = html;
+        el.style.display = 'block';
     }
 
     async function ejecutarBusqueda(esContinuacion) {
@@ -1149,6 +1182,7 @@
             if (val('idioma')) params.set('idioma', val('idioma'));
 
             datosActuales = [];
+            resumenAcum = null;
             siguienteToken = null;
             msgVolverKey = '';
             resetearSeleccionResultados();
@@ -1176,6 +1210,17 @@
             const nuevos = datos.resultados.filter(o => !idsYaMostrados.has(o.id));
             datosActuales = datosActuales.concat(nuevos);
             siguienteToken = datos.siguientePagina || null;
+
+            if (datos.resumen) {
+                if (!resumenAcum) resumenAcum = {};
+                Object.keys(datos.resumen).forEach(k => { resumenAcum[k] = (resumenAcum[k] || 0) + datos.resumen[k]; });
+            }
+
+            if (datos.cuotaGoogleAgotada) {
+                alert(idiomaUI === 'en'
+                  ? 'The server has reached its daily YouTube limit. Your point was not charged. Try again later today or tomorrow.'
+                  : 'El servidor ha alcanzado hoy su límite diario de YouTube. No se te ha cobrado el punto. Prueba más tarde o mañana.');
+            }
 
             if (datos.sinPuntos) {
                 alert(idiomaUI === 'en'

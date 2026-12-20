@@ -75,14 +75,27 @@ public class OutlierSearchService {
         int paginasRevisadas = 0;
 
         boolean sinPuntos = false;
+        boolean cuotaAgotada = false;
+        int revisados = 0, sinDatos = 0, porVistas = 0, porSubs = 0;
+        int porFechaCanal = 0, porFechaVideo = 0, porTipo = 0, porRatio = 0;
         while (paginasRevisadas < MAX_PAGINAS_POR_BUSQUEDA) {
             // Cada página = 1 llamada a search.list = 1 punto.
             if (!puntosService.consumir(usuarioId, 1)) {
                 sinPuntos = true;
                 break;
             }
-            YoutubeSearchResponse searchResponse =
-                    pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos);
+            YoutubeSearchResponse searchResponse;
+            try {
+                searchResponse = pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos);
+            } catch (HttpClientErrorException e) {
+                if (esCuotaAgotada(e)) {
+                    // Google no atendió la llamada: no se gasta el punto del usuario.
+                    puntosService.devolver(usuarioId, 1);
+                    cuotaAgotada = true;
+                    break;
+                }
+                throw e;
+            }
             paginasRevisadas++;
 
             List<YoutubeSearchResponse.SearchItem> items = searchResponse.items();
@@ -114,38 +127,57 @@ public class OutlierSearchService {
                 if (!vistosEnEstaBusqueda.add(videoId)) {
                     continue;
                 }
+                revisados++;
 
                 YoutubeVideoStatsResponse.VideoStatsItem statsItem = statsPorId.get(videoId);
                 YoutubeChannelResponse.ChannelItem canal = canalPorId.get(channelId);
 
                 if (statsItem == null || canal == null || statsItem.statistics() == null || canal.statistics() == null) {
+                    sinDatos++;
                     continue;
                 }
 
                 Long vistas = statsItem.statistics().viewCount();
                 if (vistas == null || vistas < filtros.vistasMinimas()) {
+                    porVistas++;
                     continue;
                 }
 
                 Long subs = canal.statistics().subscriberCount();
-                if (subs == null) continue;
-                if (filtros.subsMinimo() != null && subs < filtros.subsMinimo()) continue;
-                if (filtros.subsMaximo() != null && subs > filtros.subsMaximo()) continue;
+                if (subs == null) {
+                    sinDatos++;
+                    continue;
+                }
+                if ((filtros.subsMinimo() != null && subs < filtros.subsMinimo())
+                        || (filtros.subsMaximo() != null && subs > filtros.subsMaximo())) {
+                    porSubs++;
+                    continue;
+                }
 
                 LocalDate fechaCanal = Instant.parse(canal.snippet().publishedAt()).atZone(ZoneOffset.UTC).toLocalDate();
-                if (filtros.canalCreadoDesde() != null && fechaCanal.isBefore(filtros.canalCreadoDesde())) continue;
-                if (filtros.canalCreadoHasta() != null && fechaCanal.isAfter(filtros.canalCreadoHasta())) continue;
+                if ((filtros.canalCreadoDesde() != null && fechaCanal.isBefore(filtros.canalCreadoDesde()))
+                        || (filtros.canalCreadoHasta() != null && fechaCanal.isAfter(filtros.canalCreadoHasta()))) {
+                    porFechaCanal++;
+                    continue;
+                }
 
                 LocalDate fechaVideo = Instant.parse(item.snippet().publishedAt()).atZone(ZoneOffset.UTC).toLocalDate();
-                if (filtros.videoPublicadoDesde() != null && fechaVideo.isBefore(filtros.videoPublicadoDesde())) continue;
-                if (filtros.videoPublicadoHasta() != null && fechaVideo.isAfter(filtros.videoPublicadoHasta())) continue;
+                if ((filtros.videoPublicadoDesde() != null && fechaVideo.isBefore(filtros.videoPublicadoDesde()))
+                        || (filtros.videoPublicadoHasta() != null && fechaVideo.isAfter(filtros.videoPublicadoHasta()))) {
+                    porFechaVideo++;
+                    continue;
+                }
 
                 boolean esShort = esContenidoShort(statsItem.contentDetails());
 
-                if ("SHORTS".equalsIgnoreCase(filtros.tipoContenido()) && !esShort) continue;
-                if ("VIDEOS".equalsIgnoreCase(filtros.tipoContenido()) && esShort) continue;
+                if (("SHORTS".equalsIgnoreCase(filtros.tipoContenido()) && !esShort)
+                        || ("VIDEOS".equalsIgnoreCase(filtros.tipoContenido()) && esShort)) {
+                    porTipo++;
+                    continue;
+                }
 
                 if (!outlierEvaluator.esOutlier(subs, vistas, filtros.ratioMinimo())) {
+                    porRatio++;
                     continue;
                 }
 
@@ -181,7 +213,18 @@ public class OutlierSearchService {
             }
         }
 
-        return new ResultadoBusqueda(encontrados, siguientePagina, sinPuntos);
+        ResumenFiltros resumen = new ResumenFiltros(revisados, sinDatos, porVistas, porSubs,
+                porFechaCanal, porFechaVideo, porTipo, porRatio);
+        return new ResultadoBusqueda(encontrados, siguientePagina, sinPuntos, resumen, cuotaAgotada);
+    }
+
+    /** True si el error 403 de Google significa que se agotó la cuota diaria (y no otro problema de permisos). */
+    private boolean esCuotaAgotada(HttpClientErrorException e) {
+        if (e.getStatusCode().value() != 403 && e.getStatusCode().value() != 429) return false;
+        String cuerpo = e.getResponseBodyAsString();
+        if (cuerpo == null) return false;
+        String c = cuerpo.toLowerCase();
+        return c.contains("quota") || c.contains("limitexceeded");
     }
 
     private YoutubeSearchResponse pedirPagina(FiltrosBusqueda filtros, String pageToken,

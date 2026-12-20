@@ -1,5 +1,6 @@
 package com.elisei.youtube_outliers_agent;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -8,13 +9,15 @@ import java.time.LocalDate;
 /**
  * Gestiona los puntos diarios de cada usuario.
  * 1 punto = 1 llamada a search.list de YouTube (= 1 página de resultados).
- * Cada usuario arranca el día con PUNTOS_DIARIOS_POR_DEFECTO (25 de serie).
+ * Cada usuario arranca el día con "puntos.diarios" (application.properties / variable PUNTOS_DIARIOS en Railway).
  * Se recargan automáticamente la primera vez que el usuario pide algo en un día nuevo.
  */
 @Service
 public class PuntosService {
 
-    public static final int PUNTOS_DIARIOS_POR_DEFECTO = 25;
+    /** Puntos que se dan cada día. Se cambia con la variable de entorno PUNTOS_DIARIOS, sin tocar código. */
+    @Value("${puntos.diarios:25}")
+    private int puntosDiarios;
 
     private final UsuarioRepository usuarioRepository;
 
@@ -40,6 +43,15 @@ public class PuntosService {
         return true;
     }
 
+    /** Devuelve puntos al usuario (por ejemplo si Google rechazó la llamada y no llegó a gastarse). */
+    @Transactional
+    public void devolver(Long usuarioId, int cantidad) {
+        usuarioRepository.findById(usuarioId).ifPresent(u -> {
+            u.setPuntosRestantes(u.getPuntosRestantes() + cantidad);
+            usuarioRepository.save(u);
+        });
+    }
+
     /** Devuelve cuántos puntos le quedan hoy, haciendo la recarga diaria si toca. */
     @Transactional
     public int puntosActuales(Long usuarioId) {
@@ -55,7 +67,7 @@ public class PuntosService {
     private boolean recargarSiToca(Usuario u) {
         LocalDate hoy = LocalDate.now();
         if (u.getUltimaRecargaPuntos() == null || !u.getUltimaRecargaPuntos().equals(hoy)) {
-            u.setPuntosRestantes(PUNTOS_DIARIOS_POR_DEFECTO);
+            u.setPuntosRestantes(puntosDiarios);
             u.setUltimaRecargaPuntos(hoy);
             return true;
         }
