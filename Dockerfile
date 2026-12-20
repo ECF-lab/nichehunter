@@ -9,11 +9,11 @@ WORKDIR /app
 COPY build.gradle settings.gradle ./
 COPY gradle ./gradle
 COPY gradlew ./
-RUN chmod +x gradlew
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
 
 # Copiar el resto del código y construir el fat jar
 COPY src ./src
-RUN gradle bootJar --no-daemon
+RUN ./gradlew bootJar --no-daemon
 
 # --- Fase 2: imagen ligera solo con el runtime ---
 FROM eclipse-temurin:17-jre-alpine
