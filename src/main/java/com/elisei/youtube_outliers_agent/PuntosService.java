@@ -19,6 +19,14 @@ public class PuntosService {
     @Value("${puntos.diarios:25}")
     private int puntosDiarios;
 
+    /**
+     * Puntos que recibe el ADMIN cada día (por defecto 1000). Se cambia con la variable PUNTOS_ADMIN.
+     * El admin sigue gastando puntos como todos (así el tope de la búsqueda intensiva sigue funcionando),
+     * pero con un saldo tan grande que en la práctica no se queda sin ellos.
+     */
+    @Value("${puntos.admin:1000}")
+    private int puntosAdmin;
+
     private final UsuarioRepository usuarioRepository;
 
     public PuntosService(UsuarioRepository usuarioRepository) {
@@ -66,8 +74,14 @@ public class PuntosService {
     /** Si la última recarga fue en un día distinto al de hoy, rellena puntos. Devuelve true si tocó. */
     private boolean recargarSiToca(Usuario u) {
         LocalDate hoy = LocalDate.now();
-        if (u.getUltimaRecargaPuntos() == null || !u.getUltimaRecargaPuntos().equals(hoy)) {
-            u.setPuntosRestantes(puntosDiarios);
+        boolean esAdmin = "ADMIN".equalsIgnoreCase(u.getRol());
+        int objetivo = esAdmin ? puntosAdmin : puntosDiarios;
+        boolean diaNuevo = u.getUltimaRecargaPuntos() == null || !u.getUltimaRecargaPuntos().equals(hoy);
+        // El admin también se rellena si su saldo cae por debajo de los puntos de un usuario normal
+        // (así no se queda corto aunque ya hubiera gastado hoy con el saldo antiguo).
+        boolean adminBajo = esAdmin && u.getPuntosRestantes() < puntosDiarios;
+        if (diaNuevo || adminBajo) {
+            u.setPuntosRestantes(objetivo);
             u.setUltimaRecargaPuntos(hoy);
             return true;
         }
