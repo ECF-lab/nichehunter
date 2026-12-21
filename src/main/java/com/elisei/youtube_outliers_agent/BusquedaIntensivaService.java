@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -141,11 +143,31 @@ public class BusquedaIntensivaService {
         try {
             // 1) La IA inventa frases de búsqueda relacionadas.
             t.fase = "EXPANDIENDO";
-            List<String> frases = new ArrayList<>();
-            frases.add(filtros.query());
-            for (String f : iaBusquedaService.expandirNicho(filtros.query(), filtros.idioma(), numFrases)) {
-                if (!f.equalsIgnoreCase(filtros.query().trim())) frases.add(f);
+            // El nicho puede ser una lista de conceptos separados por comas ("reacciones, famosos, CR7, fútbol").
+            List<String> conceptos = separarConceptos(filtros.query());
+            boolean varios = conceptos.size() > 1;
+
+            // Frases a buscar y cuántas páginas se piden de cada una (en orden). Primero lo que el usuario escribió,
+            // luego las frases que inventa la IA.
+            Map<String, Integer> paginasPorFrase = new LinkedHashMap<>();
+            Set<String> yaVistas = new LinkedHashSet<>();
+            if (varios) {
+                String unida = String.join(" ", conceptos);
+                paginasPorFrase.put(unida, 2);
+                yaVistas.add(unida.toLowerCase());
+                for (String c : conceptos) {
+                    if (yaVistas.add(c.toLowerCase())) paginasPorFrase.put(c, 1);
+                }
+            } else {
+                String unico = conceptos.isEmpty() ? filtros.query().trim() : conceptos.get(0);
+                paginasPorFrase.put(unico, PAGINAS_FRASE_ORIGINAL);
+                yaVistas.add(unico.toLowerCase());
             }
+            int cantidadIa = varios ? Math.min(30, numFrases + 2 * conceptos.size()) : numFrases;
+            for (String f : iaBusquedaService.expandirNicho(conceptos, filtros.idioma(), cantidadIa)) {
+                if (yaVistas.add(f.toLowerCase())) paginasPorFrase.put(f, 1);
+            }
+            List<String> frases = new ArrayList<>(paginasPorFrase.keySet());
             t.frasesTotal = frases.size();
 
             // 2) Se busca cada frase y se juntan los candidatos que pasan los filtros numéricos.
@@ -154,7 +176,7 @@ public class BusquedaIntensivaService {
             Map<String, OutlierResultado> acumulado = new LinkedHashMap<>();
             int[] suma = new int[8];
             for (int i = 0; i < frases.size(); i++) {
-                int paginas = (i == 0) ? PAGINAS_FRASE_ORIGINAL : 1;
+                int paginas = paginasPorFrase.get(frases.get(i));
                 int gastados = puntosInicio - puntosService.puntosActuales(uid);
                 t.puntosGastados = gastados;
                 if (gastados + paginas > maxPuntos) {
@@ -208,7 +230,7 @@ public class BusquedaIntensivaService {
                         paraIa.add(new IaBusquedaService.CandidatoIa(o.titulo(), o.canal(), desc, tags));
                     }
                     Map<Integer, IaBusquedaService.Veredicto> veredictos =
-                            iaBusquedaService.clasificar(filtros.query(), paraIa, ingles);
+                            iaBusquedaService.clasificar(conceptos, paraIa, ingles);
                     int descartados = 0;
                     for (int i = 0; i < candidatos.size(); i++) {
                         IaBusquedaService.Veredicto v = veredictos.get(i);
@@ -237,6 +259,21 @@ public class BusquedaIntensivaService {
             t.error = mensajeAmigable(e);
             t.fase = "ERROR";
         }
+    }
+
+    /** Separa el nicho por comas, punto y coma o saltos de línea. Quita vacíos y repetidos y limita a 8 conceptos. */
+    static List<String> separarConceptos(String nicho) {
+        List<String> lista = new ArrayList<>();
+        Set<String> vistos = new LinkedHashSet<>();
+        if (nicho == null) return lista;
+        for (String parte : nicho.split("[,;\\n]")) {
+            String c = parte.trim();
+            if (c.isEmpty()) continue;
+            if (vistos.add(c.toLowerCase())) lista.add(c);
+            if (lista.size() >= 8) break;
+        }
+        if (lista.isEmpty() && !nicho.isBlank()) lista.add(nicho.trim());
+        return lista;
     }
 
     private static String idDeUrl(String url) {

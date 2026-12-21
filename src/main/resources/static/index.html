@@ -439,8 +439,12 @@
         <button class="btn-buscar btn-plano" id="btnDesactivarFondo" style="display:none" data-i18n="btn_desactivar_fondo">Desactivar segundo plano</button>
     </div>
 
-    <div class="label-ayuda"><label data-i18n="label_nicho">Nicho</label></div>
-    <input id="nicho" data-i18n-placeholder="placeholder_nicho" placeholder="ej: videos bíblicos, GTA 6..." maxlength="150" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+    <div class="label-ayuda">
+        <label data-i18n="label_nicho">Nicho</label>
+        <span class="ayuda" data-tooltip-es="Puedes escribir varias palabras relacionadas con tu nicho SEPARADAS POR COMAS. Ejemplo: reacciones, famosos, ShowSpeed, CR7, fútbol. Con la Búsqueda intensiva (IA), la IA las combina entre sí y también las busca por separado (por ejemplo, &quot;reaccionando a CR7&quot;), y después lee cada vídeo y se queda solo con los que encajan con tu nicho, aunque no usen esas palabras literalmente. Cuantas más palabras relacionadas pongas, más variedad y más foco. Con el botón normal Buscar outliers no se usa la IA: ahí la frase se busca tal cual en YouTube y las comas no se interpretan." data-tooltip-en="You can type several words related to your niche SEPARATED BY COMMAS. Example: reactions, celebrities, ShowSpeed, CR7, football. With Deep search (AI), the AI combines them with each other and also searches them separately (for example, &quot;reacting to CR7&quot;), then reads each video and keeps only those that fit your niche, even if they do not use those words literally. The more related words you add, the more variety and focus. The regular Search outliers button does not use AI: the phrase is searched as-is on YouTube and commas are not interpreted.">ⓘ</span>
+    </div>
+    <input id="nicho" data-i18n-placeholder="placeholder_nicho" placeholder="ej: videos bíblicos, GTA 6..." maxlength="250" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+    <div id="avisoComas" style="display:none; font-size:12px; color:#8a94ad; margin-top:6px;"></div>
 
     <div class="label-ayuda">
         <label data-i18n="label_tipo_contenido">Tipo de contenido</label>
@@ -995,7 +999,26 @@
         btnSelRes.textContent = modoSeleccionResultados ? t('btn_cancelar_seleccion') : t('btn_seleccionar');
         historialPanel.pintarBotones();
         misBusquedasPanel.pintarBotones();
+        actualizarAvisoComas();
     }
+
+    // Aviso sutil bajo el campo Nicho: si escribe una frase larga sin comas, se le sugiere separar los conceptos.
+    function actualizarAvisoComas() {
+        const el = document.getElementById('avisoComas');
+        if (!el) return;
+        const v = (document.getElementById('nicho').value || '').trim();
+        const palabras = v.split(/\s+/).filter(Boolean).length;
+        const sinComas = !/[,;]/.test(v);
+        if (sinComas && palabras >= 4) {
+            el.textContent = idiomaUI === 'en'
+                ? '💡 Several concepts? Separate them with commas (used by Deep search).'
+                : '💡 ¿Son varios conceptos? Sepáralos con comas (lo usa la Búsqueda intensiva).';
+            el.style.display = 'block';
+        } else {
+            el.style.display = 'none';
+        }
+    }
+    document.getElementById('nicho').addEventListener('input', actualizarAvisoComas);
 
     document.getElementById('btnLangEs').addEventListener('click', () => aplicarIdioma('es'));
     document.getElementById('btnLangEn').addEventListener('click', () => aplicarIdioma('en'));
