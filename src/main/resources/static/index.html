@@ -218,10 +218,10 @@
             position: absolute; top: 8px; left: 8px; background: rgba(11,17,32,0.85); color: #e2e8f0;
             font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
         }
-        .pie-legal { margin-top: 14px; padding-top: 12px; border-top: 1px solid #1e293b; font-size: 11px; color: #64748b; line-height: 1.6; }
+        .pie-legal { margin-top: 22px; margin-bottom: 18px; padding-top: 12px; border-top: 1px solid #1e293b; font-size: 11px; color: #64748b; line-height: 1.6; }
         .pie-legal a { color: #94a3b8; text-decoration: underline; }
         .pie-legal .atrib { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
-        .pie-legal .atrib img { height: 40px; width: auto; display: block; }
+        .pie-legal .atrib img { height: 56px; width: auto; display: block; }
         #btnEliminarCuenta { background: none; border: none; color: #f87171; font-size: 11px; cursor: pointer; padding: 0; text-decoration: underline; margin-top: 4px; }
         .badge-ratio {
             position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: 800; padding: 4px 9px;
@@ -341,20 +341,6 @@
         <span class="puntos-valor" id="puntosValor">—</span>
     </div>
     <a id="linkAdmin" href="/admin/codigos">⚙️ Panel admin</a>
-    <div class="pie-legal">
-        <div class="atrib">
-            <a href="https://www.youtube.com" target="_blank" rel="noopener" title="YouTube">
-                <img src="/images/developed-with-youtube.png" alt="Developed with YouTube" onerror="this.style.display='none'">
-            </a>
-            <span data-i18n="pie_datos_yt">Datos públicos obtenidos mediante los servicios de la API de YouTube.</span>
-        </div>
-        <div><a href="/legal/terminos" target="_blank" data-i18n="pie_terminos">Términos</a> ·
-             <a href="/legal/privacidad" target="_blank" data-i18n="pie_privacidad">Privacidad</a> ·
-             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube ToS</a> ·
-             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy</a></div>
-        <div data-i18n="pie_no_afiliado">YouTube es una marca de Google LLC. NicheHunter no está afiliado a YouTube.</div>
-        <button type="button" id="btnEliminarCuenta" data-i18n="btn_eliminar_cuenta">Eliminar mi cuenta y mis datos</button>
-    </div>
     <script>
       window.actualizarCabecera = function(){
         fetch('/api/auth/yo',{credentials:'same-origin'})
@@ -550,6 +536,20 @@
 
     <button class="btn-buscar" id="btnSubmit" data-i18n="btn_buscar_outliers">Buscar outliers</button>
     <button class="btn-buscar btn-morado" id="btnIntensiva" style="margin-top:10px" data-i18n="btn_intensiva">🧠 Búsqueda intensiva (IA)</button>
+    <div class="pie-legal">
+        <div class="atrib">
+            <a href="https://www.youtube.com" target="_blank" rel="noopener" title="YouTube">
+                <img src="/images/developed-with-youtube.png" alt="Developed with YouTube" onerror="this.style.display='none'">
+            </a>
+            <span data-i18n="pie_datos_yt">Datos públicos obtenidos mediante los servicios de la API de YouTube.</span>
+        </div>
+        <div><a href="/legal/terminos" target="_blank" data-i18n="pie_terminos">Términos</a> ·
+             <a href="/legal/privacidad" target="_blank" data-i18n="pie_privacidad">Privacidad</a> ·
+             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube ToS</a> ·
+             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy</a></div>
+        <div data-i18n="pie_no_afiliado">YouTube es una marca de Google LLC. NicheHunter no está afiliado a YouTube.</div>
+        <button type="button" id="btnEliminarCuenta" data-i18n="btn_eliminar_cuenta">Eliminar mi cuenta y mis datos</button>
+    </div>
 </div>
 
 <div class="main">
