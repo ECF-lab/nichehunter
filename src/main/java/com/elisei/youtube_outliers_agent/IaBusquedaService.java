@@ -2,7 +2,8 @@ package com.elisei.youtube_outliers_agent;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -37,6 +38,10 @@ public class IaBusquedaService {
 
     @Value("${gemini.model:gemini-flash-latest}")
     private String modelo;
+
+    /** Modelo de reserva, más ligero, que se usa si el principal está saturado. */
+    @Value("${gemini.model.reserva:gemini-flash-lite-latest}")
+    private String modeloReserva;
 
     public IaBusquedaService() {
         this.restClient = RestClient.create("https://generativelanguage.googleapis.com");
@@ -110,45 +115,62 @@ public class IaBusquedaService {
         return resultado;
     }
 
+    /**
+     * Llama a Gemini. Si el modelo está saturado (503), con límite por minuto (429) o hay un corte de red, espera y reintenta,
+     * y si sigue fallando prueba con el modelo de reserva. Solo se rinde con un mensaje claro cuando todo ha fallado.
+     */
     private String llamar(String prompt, int maxTokens) {
         Map<String, Object> body = Map.of(
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                 "generationConfig", Map.of("maxOutputTokens", maxTokens)
         );
-        Map<?, ?> respuesta = null;
-        for (int intento = 1; intento <= 2; intento++) {
-            try {
-                respuesta = restClient.post()
-                        .uri("/v1beta/models/" + modelo + ":generateContent")
-                        .header("x-goog-api-key", apiKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(Map.class);
-                break;
-            } catch (HttpClientErrorException e) {
-                int codigo = e.getStatusCode().value();
-                if (codigo == 429 && intento == 1) {
-                    // Límite por minuto del nivel gratuito: se espera un poco y se reintenta una vez.
-                    try { Thread.sleep(20_000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw new IllegalStateException("Búsqueda cancelada."); }
-                    continue;
+        String[] modelos = (modeloReserva == null || modeloReserva.isBlank() || modeloReserva.equals(modelo))
+                ? new String[]{modelo} : new String[]{modelo, modeloReserva};
+        long[] esperasMs = {0, 6_000, 20_000};
+        int ultimoCodigo = 0;
+
+        for (String m : modelos) {
+            for (long espera : esperasMs) {
+                if (espera > 0) {
+                    try { Thread.sleep(espera); }
+                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw new IllegalStateException("Búsqueda cancelada."); }
                 }
-                if (codigo == 429) {
-                    throw new IllegalStateException("La IA gratuita ha alcanzado su límite de uso por ahora. Prueba más tarde o mañana. No se han gastado más puntos.");
+                try {
+                    Map<?, ?> respuesta = restClient.post()
+                            .uri("/v1beta/models/" + m + ":generateContent")
+                            .header("x-goog-api-key", apiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(body)
+                            .retrieve()
+                            .body(Map.class);
+                    return textoDe(respuesta);
+                } catch (RestClientResponseException e) {
+                    int codigo = e.getStatusCode().value();
+                    ultimoCodigo = codigo;
+                    if (codigo == 401 || codigo == 403 || codigo == 400) {
+                        throw new IllegalStateException("La clave de IA del servidor no es válida o no tiene permiso (" + codigo + ").");
+                    }
+                    if (codigo == 404) break; // este modelo no existe: se pasa al siguiente
+                    // 429, 500, 503...: se reintenta con espera
+                } catch (ResourceAccessException e) {
+                    ultimoCodigo = -1; // corte de red o tiempo agotado: se reintenta
                 }
-                if (codigo == 400 || codigo == 401 || codigo == 403) {
-                    throw new IllegalStateException("La clave de IA del servidor no es válida o no tiene permiso (" + codigo + ").");
-                }
-                throw new IllegalStateException("La IA no respondió correctamente (" + codigo + ").");
             }
         }
+        if (ultimoCodigo == 429) {
+            throw new IllegalStateException("La IA gratuita ha alcanzado su límite de uso por ahora. Prueba más tarde o mañana. No se han gastado puntos.");
+        }
+        throw new IllegalStateException("La IA de Google está saturada ahora mismo. Prueba de nuevo en unos minutos. No se han gastado puntos.");
+    }
+
+    private static String textoDe(Map<?, ?> respuesta) {
         StringBuilder sb = new StringBuilder();
         if (respuesta != null && respuesta.get("candidates") instanceof List<?> cands && !cands.isEmpty()
                 && cands.get(0) instanceof Map<?, ?> primero
                 && primero.get("content") instanceof Map<?, ?> content
                 && content.get("parts") instanceof List<?> partes) {
             for (Object p : partes) {
-                if (p instanceof Map<?, ?> m && m.get("text") != null) sb.append(m.get("text"));
+                if (p instanceof Map<?, ?> mp && mp.get("text") != null) sb.append(mp.get("text"));
             }
         }
         return sb.toString();
