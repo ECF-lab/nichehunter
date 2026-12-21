@@ -48,6 +48,7 @@ public class SegundoPlanoService {
         bp.setFechaInicio(solicitud.fechaInicio());
         bp.setFechaFin(solicitud.fechaFin());
         bp.setFrecuenciaMinutos(solicitud.frecuenciaMinutos());
+        bp.setZonaHoraria(zonaValida(solicitud.zonaHoraria()));
 
         // Filtros nuevos = búsqueda nueva: se empieza otra vez por la primera página.
         bp.setPageToken(null);
@@ -60,6 +61,16 @@ public class SegundoPlanoService {
         }
 
         return obtenerEstado(usuarioId);
+    }
+
+    /** Devuelve la zona si es un identificador IANA válido; si no, null (se usará UTC). */
+    private static String zonaValida(String zona) {
+        if (zona == null || zona.isBlank()) return null;
+        try {
+            return java.time.ZoneId.of(zona.trim()).getId();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public void detener(Long usuarioId) {

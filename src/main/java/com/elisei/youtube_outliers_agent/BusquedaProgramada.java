@@ -52,6 +52,9 @@ public class BusquedaProgramada {
 
     private Integer frecuenciaMinutos;
 
+    /** Zona horaria del usuario (IANA, ej. Europe/Madrid). Las franjas horarias y fechas se interpretan en esta zona. */
+    private String zonaHoraria;
+
     private LocalDateTime ultimaEjecucion;
 
     // Página de YouTube por la que seguirá la próxima ejecución en segundo plano.

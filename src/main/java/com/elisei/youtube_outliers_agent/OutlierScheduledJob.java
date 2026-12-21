@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Component
@@ -50,7 +51,9 @@ public class OutlierScheduledJob {
             return;
         }
 
-        LocalDate hoy = LocalDate.now();
+        // Fechas y franja horaria se interpretan en la zona horaria del propio usuario (la que mandó su navegador).
+        ZoneId zona = zonaDe(bp);
+        LocalDate hoy = LocalDate.now(zona);
         if (bp.getFechaInicio() != null && hoy.isBefore(bp.getFechaInicio())) {
             System.out.println(prefijo + " skip: fecha inicio " + bp.getFechaInicio() + " aún no ha llegado");
             return;
@@ -61,7 +64,7 @@ public class OutlierScheduledJob {
         }
 
         if (bp.getHoraInicio() != null && bp.getHoraFin() != null) {
-            int horaActual = LocalDateTime.now().getHour();
+            int horaActual = LocalDateTime.now(zona).getHour();
             int hi = bp.getHoraInicio();
             // Si el usuario eligió 12 AM (= 0) como fin, lo tratamos como "hasta medianoche",
             // es decir 24. Esto evita el bug de "de 23 a 0" que apagaba la ventana justo al llegar.
@@ -77,7 +80,7 @@ public class OutlierScheduledJob {
                 dentroDeHorario = true;
             }
             if (!dentroDeHorario) {
-                System.out.println(prefijo + " skip: fuera de horario " + hi + "h-" + hf + "h (ahora " + horaActual + "h)");
+                System.out.println(prefijo + " skip: fuera de horario " + hi + "h-" + hf + "h (ahora " + horaActual + "h en " + zona + ")");
                 return;
             }
         }
@@ -96,6 +99,16 @@ public class OutlierScheduledJob {
         segundoPlanoService.ejecutarYGuardar(filtros, bp.getUsuarioId());
         segundoPlanoService.marcarEjecutado(bp.getUsuarioId());
         System.out.println(prefijo + " búsqueda terminada");
+    }
+
+    /** Zona del usuario; si no consta o no es válida (programaciones antiguas), UTC. */
+    private static ZoneId zonaDe(BusquedaProgramada bp) {
+        try {
+            if (bp.getZonaHoraria() != null && !bp.getZonaHoraria().isBlank()) return ZoneId.of(bp.getZonaHoraria());
+        } catch (Exception ignorada) {
+            // zona inválida: se usa UTC
+        }
+        return ZoneId.of("UTC");
     }
 
     @Scheduled(cron = "0 0 3 * * *")

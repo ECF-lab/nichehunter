@@ -9,5 +9,6 @@ public record SegundoPlanoSolicitud(
         Integer horaInicio,
         Integer horaFin,
         int frecuenciaMinutos,
-        boolean empezarAhora
+        boolean empezarAhora,
+        String zonaHoraria   // zona del navegador del usuario (ej. America/Mexico_City); null en clientes antiguos
 ) {}

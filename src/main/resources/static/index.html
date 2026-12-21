@@ -1677,7 +1677,9 @@
             fechaFin: fechaFin || null,
             horaInicio, horaFin,
             frecuenciaMinutos: frecuenciaMinutos || 60,
-            empezarAhora
+            empezarAhora,
+            // Zona horaria del navegador (ej. America/Mexico_City): la franja se interpreta en SU hora, no en la del servidor.
+            zonaHoraria: (Intl.DateTimeFormat().resolvedOptions().timeZone || null)
         };
         try {
             const resp = await fetch('/api/outliers/segundo-plano', {
