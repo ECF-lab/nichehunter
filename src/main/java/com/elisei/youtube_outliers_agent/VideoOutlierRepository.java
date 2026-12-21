@@ -14,4 +14,6 @@ public interface VideoOutlierRepository extends JpaRepository<VideoOutlier, Long
     Optional<VideoOutlier> findFirstByVideoIdAndUsuarioId(String videoId, Long usuarioId);
 
     void deleteByDetectedAtBefore(LocalDateTime fecha);
+
+    void deleteByUsuarioId(Long usuarioId);
 }

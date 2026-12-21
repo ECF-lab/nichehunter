@@ -218,6 +218,11 @@
             position: absolute; top: 8px; left: 8px; background: rgba(11,17,32,0.85); color: #e2e8f0;
             font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px;
         }
+        .pie-legal { margin-top: 14px; padding-top: 12px; border-top: 1px solid #1e293b; font-size: 11px; color: #64748b; line-height: 1.6; }
+        .pie-legal a { color: #94a3b8; text-decoration: underline; }
+        .pie-legal .atrib { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+        .pie-legal .atrib img { height: 20px; width: auto; }
+        #btnEliminarCuenta { background: none; border: none; color: #f87171; font-size: 11px; cursor: pointer; padding: 0; text-decoration: underline; margin-top: 4px; }
         .badge-ratio {
             position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: 800; padding: 4px 9px;
             border-radius: 6px; color: #0b1120;
@@ -336,6 +341,20 @@
         <span class="puntos-valor" id="puntosValor">—</span>
     </div>
     <a id="linkAdmin" href="/admin/codigos">⚙️ Panel admin</a>
+    <div class="pie-legal">
+        <div class="atrib">
+            <a href="https://www.youtube.com" target="_blank" rel="noopener" title="YouTube">
+                <img src="/images/developed-with-youtube.png" alt="Developed with YouTube" onerror="this.style.display='none'">
+            </a>
+            <span data-i18n="pie_datos_yt">Datos públicos obtenidos mediante los servicios de la API de YouTube.</span>
+        </div>
+        <div><a href="/legal/terminos" target="_blank" data-i18n="pie_terminos">Términos</a> ·
+             <a href="/legal/privacidad" target="_blank" data-i18n="pie_privacidad">Privacidad</a> ·
+             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube ToS</a> ·
+             <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy</a></div>
+        <div data-i18n="pie_no_afiliado">YouTube es una marca de Google LLC. NicheHunter no está afiliado a YouTube.</div>
+        <button type="button" id="btnEliminarCuenta" data-i18n="btn_eliminar_cuenta">Eliminar mi cuenta y mis datos</button>
+    </div>
     <script>
       window.actualizarCabecera = function(){
         fetch('/api/auth/yo',{credentials:'same-origin'})
@@ -667,6 +686,12 @@
             subtitulo: 'Detecta canales nuevos con rendimiento anómalo',
             label_language: 'Language',
             btn_cerrar_sesion: 'Cerrar sesión',
+            pie_datos_yt: 'Datos públicos obtenidos mediante los servicios de la API de YouTube.',
+            pie_terminos: 'Términos', pie_privacidad: 'Privacidad',
+            pie_no_afiliado: 'YouTube es una marca de Google LLC. NicheHunter no está afiliado a YouTube.',
+            btn_eliminar_cuenta: 'Eliminar mi cuenta y mis datos',
+            confirmar_eliminar: 'Se borrarán tu cuenta y TODOS tus datos (búsquedas, vídeos guardados, configuración). No se puede deshacer. Si tienes una suscripción, cancélala también en Whop. ¿Continuar?',
+            tip_ratio: 'Ratio calculado por NicheHunter (vistas ÷ suscriptores). No es una métrica de YouTube.',
             label_puntos: 'Puntos hoy',
             btn_buscar_ahora: 'Buscar ahora',
             btn_segundo_plano: 'Segundo plano',
@@ -816,6 +841,12 @@
             dp_hoy: 'Today',
             btn_buscar_outliers: 'Search outliers',
             btn_cerrar_sesion: 'Log out',
+            pie_datos_yt: 'Public data obtained through YouTube API Services.',
+            pie_terminos: 'Terms', pie_privacidad: 'Privacy',
+            pie_no_afiliado: 'YouTube is a trademark of Google LLC. NicheHunter is not affiliated with YouTube.',
+            btn_eliminar_cuenta: 'Delete my account and data',
+            confirmar_eliminar: 'Your account and ALL your data (searches, saved videos, settings) will be deleted. This cannot be undone. If you have a subscription, also cancel it on Whop. Continue?',
+            tip_ratio: 'Ratio calculated by NicheHunter (views ÷ subscribers). It is not a YouTube metric.',
             label_puntos: 'Points today',
             h2_resultados: 'Results',
             btn_ver_historial: 'View history',
@@ -1040,6 +1071,20 @@
 
     function val(id) { return document.getElementById(id).value; }
 
+    (function(){
+      const b = document.getElementById('btnEliminarCuenta');
+      if (!b) return;
+      b.addEventListener('click', async () => {
+        if (!confirm(t('confirmar_eliminar'))) return;
+        try {
+          const r = await fetch('/api/cuenta/eliminar', { method: 'POST', credentials: 'same-origin' });
+          if (r.ok) { window.location.href = '/login?logout'; return; }
+          const j = await r.json().catch(() => ({}));
+          alert(j.error || 'Error');
+        } catch (e) { alert('Error de red / Network error'); }
+      });
+    })();
+
     function claseRatio(ratio) {
         if (ratio >= 100) return 'r-rojo';
         if (ratio >= 40) return 'r-naranja';
@@ -1053,7 +1098,7 @@
           <div class="marca-seleccion">✓</div>
           <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
-          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
           <div class="titulo">${escaparHtml(o.titulo)}</div>
@@ -1076,7 +1121,7 @@
           <div class="marca-seleccion">✓</div>
           <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
-          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
           <div class="titulo">${o.titulo}</div>
@@ -1098,7 +1143,7 @@
           <div class="marca-seleccion">✓</div>
           <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
-          <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
+          <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
           <div class="titulo">${o.titulo}</div>

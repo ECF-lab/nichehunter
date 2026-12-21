@@ -112,6 +112,7 @@ public class OutlierScheduledJob {
     }
 
     @Scheduled(cron = "0 0 3 * * *")
+    @org.springframework.transaction.annotation.Transactional
     public void limpiarDatosAntiguos() {
         LocalDateTime limite = LocalDateTime.now().minusDays(30);
         videoOutlierRepository.deleteByDetectedAtBefore(limite);
