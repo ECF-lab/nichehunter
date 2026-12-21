@@ -59,6 +59,7 @@ public class AuthController {
     @PostMapping("/api/auth/registro")
     public String registrar(@RequestParam String email,
                             @RequestParam String password,
+                            @RequestParam(required = false, defaultValue = "") String codigo,
                             Model model) {
         String emailLimpio = email == null ? "" : email.trim().toLowerCase();
         if (emailLimpio.isEmpty() || !emailLimpio.contains("@")) {
@@ -74,8 +75,27 @@ public class AuthController {
             return "registro";
         }
 
+        // Beta cerrada: solo se puede crear cuenta con un código de invitación válido.
+        if (codigo == null || codigo.isBlank()) {
+            model.addAttribute("error", "Necesitas un código de invitación para crear una cuenta.");
+            return "registro";
+        }
+        CodigoAcceso codigoValido = codigoAccesoService.buscarCanjeable(codigo);
+        if (codigoValido == null) {
+            model.addAttribute("error", "Código de invitación no válido o ya usado.");
+            return "registro";
+        }
+
         Usuario nuevo = new Usuario(emailLimpio, passwordEncoder.encode(password));
         usuarioRepository.save(nuevo);
+        try {
+            codigoAccesoService.canjear(nuevo.getId(), codigo);
+        } catch (RuntimeException e) {
+            // Si el canje falla (p. ej. alguien lo usó justo antes), no dejamos la cuenta creada.
+            usuarioRepository.delete(nuevo);
+            model.addAttribute("error", "Código de invitación no válido o ya usado.");
+            return "registro";
+        }
         return "redirect:/login?registrado";
     }
     /** Canjear un código de regalo. Devuelve la nueva fecha de expiración. */

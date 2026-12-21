@@ -26,7 +26,7 @@
 <body>
   <form class="box" method="post" action="/api/auth/registro">
     <h1>Crear cuenta</h1>
-    <p class="sub">NicheHunter</p>
+    <p class="sub">NicheHunter · beta cerrada (solo con invitación)</p>
 
     <div th:if="${error}" class="msg msg-err" th:text="${error}">error</div>
 
@@ -36,6 +36,9 @@
     <label for="password">Contraseña</label>
     <input id="password" name="password" type="password" autocomplete="new-password" required>
     <div class="hint">Mínimo 8 caracteres.</div>
+
+    <label for="codigo">Código de invitación</label>
+    <input id="codigo" name="codigo" type="text" autocomplete="off" placeholder="REGALO-XXXXXX" required>
 
     <button type="submit">Crear cuenta</button>
 

@@ -86,6 +86,14 @@ public class CodigoAccesoService {
         return expira;
     }
 
+    /** Devuelve el código si existe y le queda al menos un uso; si no, null. No lo consume. */
+    public CodigoAcceso buscarCanjeable(String codigoTexto) {
+        if (codigoTexto == null || codigoTexto.isBlank()) return null;
+        return codigoRepository.findByCodigo(codigoTexto.trim().toUpperCase())
+                .filter(CodigoAcceso::esCanjeable)
+                .orElse(null);
+    }
+
     /**
      * ¿El usuario tiene derecho a usar la aplicación ahora mismo?
      *  - ADMIN: siempre.
