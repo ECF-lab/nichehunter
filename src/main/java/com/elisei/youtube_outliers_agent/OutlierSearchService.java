@@ -52,6 +52,11 @@ public class OutlierSearchService {
      * únicamente se les añade la marca de origen (segundo plano o búsqueda manual).
      */
     public ResultadoBusqueda buscarOutliers(FiltrosBusqueda filtros, String pageTokenInicial, boolean desdeSegundoPlano, Long usuarioId) {
+        return buscarOutliers(filtros, pageTokenInicial, desdeSegundoPlano, usuarioId, MAX_PAGINAS_POR_BUSQUEDA);
+    }
+
+    /** Igual que la anterior, pero con un máximo de páginas elegido por quien llama (la búsqueda intensiva pide pocas por frase). */
+    public ResultadoBusqueda buscarOutliers(FiltrosBusqueda filtros, String pageTokenInicial, boolean desdeSegundoPlano, Long usuarioId, int maxPaginas) {
         List<OutlierResultado> encontrados = new ArrayList<>();
         Set<String> vistosEnEstaBusqueda = new HashSet<>();
 
@@ -78,7 +83,7 @@ public class OutlierSearchService {
         boolean cuotaAgotada = false;
         int revisados = 0, sinDatos = 0, porVistas = 0, porSubs = 0;
         int porFechaCanal = 0, porFechaVideo = 0, porTipo = 0, porRatio = 0;
-        while (paginasRevisadas < MAX_PAGINAS_POR_BUSQUEDA) {
+        while (paginasRevisadas < maxPaginas) {
             // Cada página = 1 llamada a search.list = 1 punto.
             if (!puntosService.consumir(usuarioId, 1)) {
                 sinPuntos = true;

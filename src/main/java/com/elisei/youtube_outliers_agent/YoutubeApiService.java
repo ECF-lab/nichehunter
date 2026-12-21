@@ -4,7 +4,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class YoutubeApiService {
@@ -68,6 +70,36 @@ public class YoutubeApiService {
                         .build())
                 .retrieve()
                 .body(YoutubeVideoStatsResponse.class);
+    }
+
+    /**
+     * Descripción y etiquetas de los vídeos (part=snippet). Cuesta 1 unidad de cuota por cada llamada de hasta 50 vídeos,
+     * no cuenta como búsqueda. Devuelve un mapa videoId -> snippet (con "description" y "tags" si existen).
+     */
+    public Map<String, Map<String, Object>> getVideoSnippets(List<String> videoIds) {
+        Map<String, Map<String, Object>> resultado = new HashMap<>();
+        for (int i = 0; i < videoIds.size(); i += 50) {
+            String idsUnidos = String.join(",", videoIds.subList(i, Math.min(i + 50, videoIds.size())));
+            Map<?, ?> respuesta = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/videos")
+                            .queryParam("part", "snippet")
+                            .queryParam("id", idsUnidos)
+                            .queryParam("key", apiKey)
+                            .build())
+                    .retrieve()
+                    .body(Map.class);
+            if (respuesta != null && respuesta.get("items") instanceof List<?> items) {
+                for (Object it : items) {
+                    if (it instanceof Map<?, ?> m && m.get("id") != null && m.get("snippet") instanceof Map<?, ?> sn) {
+                        Map<String, Object> copia = new HashMap<>();
+                        for (Map.Entry<?, ?> e : sn.entrySet()) copia.put(String.valueOf(e.getKey()), e.getValue());
+                        resultado.put(String.valueOf(m.get("id")), copia);
+                    }
+                }
+            }
+        }
+        return resultado;
     }
 
     public YoutubeChannelResponse getChannelInfo(List<String> channelIds) {

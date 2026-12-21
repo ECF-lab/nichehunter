@@ -176,6 +176,11 @@
         }
         .btn-buscar:disabled { opacity: 0.5; cursor: wait; transform: none; box-shadow: none; }
         .btn-morado { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: #fff; }
+        .motivo { margin-top: 8px; font-size: 12px; line-height: 1.4; color: #a5b4fc; }
+        .progreso-intensiva { max-width: 560px; margin: 60px auto; text-align: center; color: #cbd5e1; font-size: 14px; line-height: 1.6; }
+        .progreso-intensiva .barra { height: 10px; background: #1e293b; border-radius: 6px; overflow: hidden; margin: 16px 0 10px; }
+        .progreso-intensiva .barra > div { height: 100%; background: linear-gradient(135deg, #a78bfa, #7c3aed); transition: width .6s; }
+        .progreso-intensiva .frase { color: #8a94ad; font-size: 13px; }
         .btn-plano { background: none; border: 1px solid #334155; color: #94a3b8; }
 
         .main { flex: 1; height: 100vh; overflow-y: auto; padding: 32px 36px; position: relative; }
@@ -521,6 +526,7 @@
     <input id="idioma" data-i18n-placeholder="placeholder_idioma" placeholder="ej: es, en (opcional)" maxlength="10" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
 
     <button class="btn-buscar" id="btnSubmit" data-i18n="btn_buscar_outliers">Buscar outliers</button>
+    <button class="btn-buscar btn-morado" id="btnIntensiva" style="margin-top:10px" data-i18n="btn_intensiva">🧠 Búsqueda intensiva (IA)</button>
 </div>
 
 <div class="main">
@@ -708,6 +714,7 @@
             confirm_borrar_todo_mis_busquedas: '¿Borrar TODAS tus búsquedas guardadas',
             confirm_del_mis_busquedas: 'vídeo(s) de Mis búsquedas?',
             btn_volver_buscar: 'Volver a buscar',
+            btn_intensiva: '🧠 Búsqueda intensiva (IA)',
             msg_volver_nada_nuevo: 'Esta tanda no trajo nada nuevo. Pulsa "Volver a buscar" para seguir con las siguientes páginas.',
             msg_volver_sin_mas: 'No quedan más páginas de resultados para esta búsqueda.',
             vacio_historial: 'Todavía no hay nada guardado en segundo plano.',
@@ -827,6 +834,7 @@
             confirm_borrar_todo_mis_busquedas: 'Delete ALL your saved searches',
             confirm_del_mis_busquedas: 'video(s) from My searches?',
             btn_volver_buscar: 'Search again',
+            btn_intensiva: '🧠 Deep search (AI)',
             msg_volver_nada_nuevo: 'This batch found nothing new. Click "Search again" to keep going through the next pages.',
             msg_volver_sin_mas: 'There are no more result pages for this search.',
             vacio_historial: 'Nothing saved in background mode yet.',
@@ -996,6 +1004,11 @@
 
     let tipoSeleccionado = "TODOS";
     let datosActuales = [];
+    let infoIntensiva = '';   // línea extra bajo el contador cuando los resultados vienen de la búsqueda intensiva
+    let intensivaActiva = false;
+    function escaparHtml(x) {
+        return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
     let resumenAcum = null;   // cuántos vídeos se revisaron y qué filtro descartó cada uno (acumulado entre "Buscar" y "Volver a buscar")
     let seleccionActual = [];
     let modoSeleccionResultados = false;
@@ -1020,13 +1033,14 @@
           <div class="badge-ratio ${claseRatio(o.ratio)}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
-          <div class="titulo">${o.titulo}</div>
-          <div class="canal">${o.canal}</div>
+          <div class="titulo">${escaparHtml(o.titulo)}</div>
+          <div class="canal">${escaparHtml(o.canal)}</div>
           <div class="stats">
             <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
             <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
             <div>${t('label_canal_creado')}<b>${(o.canalCreadoEn || '').substring(0,10)}</b></div>
           </div>
+          ${o.motivo ? `<div class="motivo">🧠 ${escaparHtml(o.motivo)}</div>` : ''}
         </div>
       </div>
     `;
@@ -1151,6 +1165,7 @@
         if (datosActuales.length < 10 && lista.length) {
             html += ` <strong>${en ? 'Tip:' : 'Sugerencia:'}</strong> ${lista[0][2]}`;
         }
+        if (infoIntensiva) html += '<br>' + infoIntensiva;
         el.innerHTML = html;
         el.style.display = 'block';
     }
@@ -1183,6 +1198,7 @@
 
             datosActuales = [];
             resumenAcum = null;
+            infoIntensiva = '';
             siguienteToken = null;
             msgVolverKey = '';
             resetearSeleccionResultados();
@@ -1247,6 +1263,141 @@
             botonVolver.textContent = t('btn_volver_buscar');
         }
     }
+
+    // --- Búsqueda intensiva (IA) ---
+
+    function pintarProgresoIntensiva(st) {
+        const en = idiomaUI === 'en';
+        let pct = 5, texto;
+        if (st.fase === 'EXPANDIENDO') {
+            texto = en ? 'Step 1/3: the AI is thinking of related searches…' : 'Paso 1/3: la IA está pensando búsquedas relacionadas…';
+        } else if (st.fase === 'BUSCANDO') {
+            pct = 8 + Math.round(80 * (st.frasesHechas / Math.max(st.frasesTotal, 1)));
+            texto = (en ? 'Step 2/3: searching YouTube' : 'Paso 2/3: buscando en YouTube')
+                  + ` (${st.frasesHechas}/${st.frasesTotal}) · ` + (en ? `${st.candidatos} candidates so far` : `${st.candidatos} candidatos por ahora`);
+        } else {
+            pct = 92;
+            texto = en ? 'Step 3/3: the AI is reading the candidates to keep only the on-topic ones…' : 'Paso 3/3: la IA está leyendo los candidatos para quedarse solo con los del tema…';
+        }
+        const frase = (st.fase === 'BUSCANDO' && st.fraseActual) ? `<div class="frase">“${escaparHtml(st.fraseActual)}”</div>` : '';
+        document.getElementById('resultados').innerHTML =
+            `<div class="progreso-intensiva"><div>🧠 ${en ? 'Deep search in progress' : 'Búsqueda intensiva en curso'}</div>`
+          + `<div class="barra"><div style="width:${pct}%"></div></div><div>${texto}</div>${frase}`
+          + `<div class="frase" style="margin-top:14px">${en ? 'This can take a few minutes. Quality over speed.' : 'Puede tardar unos minutos. Se prioriza calidad sobre velocidad.'}</div></div>`;
+    }
+
+    function aplicarResultadoIntensiva(st) {
+        const en = idiomaUI === 'en';
+        datosActuales = st.resultados || [];
+        resumenAcum = st.resumen || null;
+        siguienteToken = null;
+        ultimosParams = null;
+        msgVolverKey = '';
+        let info = en
+            ? `🧠 Deep search: ${st.frasesHechas} searches run · ${st.candidatos} candidates passed your filters · the AI discarded ${st.descartadosIa} that were not about the topic · points used: ${st.puntosGastados}.`
+            : `🧠 Búsqueda intensiva: ${st.frasesHechas} búsquedas hechas · ${st.candidatos} candidatos pasaron tus filtros · la IA descartó ${st.descartadosIa} que no trataban del tema · puntos gastados: ${st.puntosGastados}.`;
+        if (st.limiteAlcanzado) info += en ? ' Stopped at the per-search points cap.' : ' Se paró al llegar al tope de puntos por búsqueda.';
+        if (st.sinPuntos) info += en ? ' You ran out of points for today.' : ' Te quedaste sin puntos por hoy.';
+        if (st.cuotaGoogleAgotada) info += en ? ' The daily YouTube limit of the server was reached.' : ' Se alcanzó el límite diario de YouTube del servidor.';
+        if (st.iaFalloClasificando) info += en ? ' The AI could not classify, so results are NOT filtered by topic.' : ' La IA no pudo clasificar, así que los resultados NO están filtrados por tema.';
+        infoIntensiva = info;
+        pintarResultados();
+    }
+
+    // Consulta el progreso cada 2 s hasta que termina. Sirve tanto al empezar como al recuperar una búsqueda tras recargar la página.
+    async function sondearIntensiva(id) {
+        let fallos = 0;
+        while (true) {
+            let st;
+            try {
+                const r2 = await fetch('/api/outliers/intensiva/' + id);
+                if (!r2.ok) throw new Error('Error ' + r2.status);
+                st = await r2.json();
+                fallos = 0;
+            } catch (e) {
+                if (++fallos >= 5) throw e;
+                await new Promise(r => setTimeout(r, 2000));
+                continue;
+            }
+            if (st.fase === 'ERROR') throw new Error(st.error || 'Error');
+            if (st.fase === 'TERMINADO') { aplicarResultadoIntensiva(st); return; }
+            pintarProgresoIntensiva(st);
+            await new Promise(r => setTimeout(r, 2000));
+        }
+    }
+
+    // Al abrir/recargar la página: si el servidor tiene una búsqueda intensiva reciente tuya (en curso o terminada), se recupera.
+    async function recuperarIntensiva() {
+        try {
+            const r = await fetch('/api/outliers/intensiva/ultima');
+            if (r.status !== 200) return;
+            const j = await r.json();
+            const r2 = await fetch('/api/outliers/intensiva/' + j.id);
+            if (!r2.ok) return;
+            const st = await r2.json();
+            if (st.fase === 'ERROR') return;
+            if (st.fase === 'TERMINADO') { aplicarResultadoIntensiva(st); return; }
+            // En curso: se vuelve a mostrar la barra y se sigue esperando.
+            intensivaActiva = true;
+            document.getElementById('btnIntensiva').disabled = true;
+            document.getElementById('btnSubmit').disabled = true;
+            try { await sondearIntensiva(j.id); }
+            catch (e) { document.getElementById('resultados').innerHTML = `<div class="error">${escaparHtml(e.message)}</div>`; }
+            finally {
+                intensivaActiva = false;
+                document.getElementById('btnIntensiva').disabled = false;
+                document.getElementById('btnSubmit').disabled = false;
+                if (window.actualizarPuntos) window.actualizarPuntos();
+            }
+        } catch (e) { /* sin sesión o sin nada que recuperar: no se hace nada */ }
+    }
+
+    async function ejecutarIntensiva() {
+        if (intensivaActiva) return;
+        const en = idiomaUI === 'en';
+        const nicho = val('nicho').trim();
+        if (!nicho) { alert(t('alert_escribe_nicho')); return; }
+        if (!confirm(en
+            ? 'Deep search uses the AI to look for many related phrases and then reads each candidate. It can take several minutes and use up to about 30 of your points. Continue?'
+            : 'La búsqueda intensiva usa la IA para buscar muchas frases relacionadas y luego lee cada candidato. Puede tardar varios minutos y gastar hasta unos 30 de tus puntos. ¿Continuar?')) return;
+
+        const params = new URLSearchParams({
+            nicho, ratioMinimo: val('ratioMinimo') || 20,
+            vistasMinimas: val('vistasMinimas') || 0, tipo: tipoSeleccionado, lang: idiomaUI
+        });
+        ['subsMinimo', 'subsMaximo', 'canalDesde', 'canalHasta', 'videoDesde', 'videoHasta', 'idioma'].forEach(k => {
+            if (val(k)) params.set(k, val(k));
+        });
+
+        const cont = document.getElementById('resultados');
+        const botonI = document.getElementById('btnIntensiva');
+        const botonN = document.getElementById('btnSubmit');
+        intensivaActiva = true;
+        botonI.disabled = true; botonN.disabled = true;
+        datosActuales = []; resumenAcum = null; infoIntensiva = ''; siguienteToken = null; ultimosParams = null; msgVolverKey = '';
+        resetearSeleccionResultados();
+        document.getElementById('contador').textContent = '';
+        document.getElementById('barraSeleccion').style.display = 'none';
+        document.getElementById('barraVolver').style.display = 'none';
+        document.getElementById('resumenFiltros').style.display = 'none';
+        cont.innerHTML = `<div class="skeleton-msg">${en ? 'Starting deep search…' : 'Iniciando búsqueda intensiva…'}</div>`;
+
+        try {
+            const resp = await fetch(`/api/outliers/intensiva?${params.toString()}`, { method: 'POST' });
+            const j = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(j.error || ('Error del servidor: ' + resp.status));
+            await sondearIntensiva(j.id);
+        } catch (e) {
+            cont.innerHTML = `<div class="error">${escaparHtml((en ? 'Deep search failed: ' : 'La búsqueda intensiva falló: ') + e.message)}</div>`;
+        } finally {
+            intensivaActiva = false;
+            botonI.disabled = false; botonN.disabled = false;
+            if (window.actualizarPuntos) window.actualizarPuntos();
+        }
+    }
+
+    document.getElementById('btnIntensiva').addEventListener('click', ejecutarIntensiva);
+    recuperarIntensiva();
 
     document.getElementById('btnSubmit').addEventListener('click', () => ejecutarBusqueda(false));
     document.getElementById('btnVolverBuscar').addEventListener('click', () => ejecutarBusqueda(true));
