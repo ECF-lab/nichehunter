@@ -44,21 +44,22 @@ Arquitectura en capas: `Controller → Service → Repository → Entidad JPA`.
 `AnalisisController`, `LegalController`.
 
 **Servicios** — `OutlierSearchService`, `YoutubeApiService`, `IaBusquedaService`,
-`IaAnalisisService`, `BusquedaIntensivaService`, `SegundoPlanoService`, `PuntosService`,
-`CodigoAccesoService`, `CorreoService`.
+`IaAnalisisService`, `BusquedaIntensivaService`, `PuntosService`, `CodigoAccesoService`,
+`CorreoService`, `LimpiezaDatosJob`.
 
 **Núcleo del dominio** — `OutlierEvaluator` decide qué vídeo es realmente un outlier.
 
 ### Funcionalidades
 
-- **Búsqueda intensiva multi-concepto.** La IA genera frases relacionadas y se explora el nicho
-  en amplitud, con tope de consumo por búsqueda.
-- **Procesamiento en segundo plano con estado.** Las búsquedas largas no bloquean la petición;
-  el cliente consulta el progreso.
-- **Tareas programadas.** `BusquedaProgramada` ejecuta búsquedas dentro de una ventana horaria
-  configurable y respetando la zona horaria del usuario. `LimpiezaDatosJob` purga datos caducados.
+- **Búsqueda intensiva multi-concepto.** La IA genera frases relacionadas a partir de un tema
+  y se explora el nicho en amplitud, con tope de consumo de cuota por búsqueda.
+- **Análisis con IA** de los resultados seleccionados, con la salida escapada antes de pintarla.
+- **Historial y colección propia.** Cada usuario conserva sus resultados y puede guardarlos o
+  borrarlos de forma selectiva, sin poder tocar los de otro usuario.
+- **Tarea programada de retención de datos.** `LimpiezaDatosJob` corre a diario a las 03:00:
+  purga resultados con más de 30 días y cuentas sin confirmar con más de 7.
 - **Sistema de cuotas por puntos**, con tope por usuario y tope global, para no agotar la cuota
-  diaria de la YouTube Data API (compartida por todo el proyecto).
+  diaria de la YouTube Data API, que es compartida por todo el proyecto.
 - **Registro con confirmación por correo** y recuperación de contraseña con enlaces de un solo uso.
 - **Resiliencia frente a la IA**: reintentos y modelo de reserva si el principal falla.
 - **Cumplimiento de los términos de la YouTube API**: textos legales y borrado de cuenta.
@@ -128,13 +129,19 @@ docker run -p 8080:8080 -e YOUTUBE_API_KEY="..." -e GEMINI_API_KEY="..." nichehu
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/api/auth/registro` | Alta con código de invitación y confirmación por correo |
+| `POST` | `/api/auth/registro` | Alta con código de invitación |
+| `GET` `POST` | `/confirmar` | Confirmación de la cuenta por correo |
+| `GET` `POST` | `/olvide` · `/restablecer` | Recuperación de contraseña |
 | `POST` | `/api/auth/canjear-codigo` | Canjear código de acceso |
-| `GET` | `/api/outliers/buscar` | Búsqueda de vídeos outlier |
+| `GET` | `/api/auth/yo` · `/api/auth/puntos` | Datos y puntos del usuario autenticado |
+| `POST` | `/api/outliers/buscar` | Búsqueda de vídeos outlier |
 | `POST` | `/api/outliers/analizar` | Análisis con IA de un resultado |
-| `POST` | `/api/outliers/intensiva` | Búsqueda intensiva multi-concepto |
-| `GET` | `/api/outliers/historial` | Historial de búsquedas |
-| `*` | `/api/admin/codigos` | Gestión de códigos de acceso (ADMIN) |
+| `POST` `GET` | `/api/outliers/intensiva` | Búsqueda intensiva multi-concepto |
+| `GET` `POST` | `/api/outliers/historial` | Historial y borrado selectivo |
+| `GET` `POST` | `/api/outliers/mis-busquedas` | Resultados guardados y borrado |
+| `GET` `POST` | `/cuenta` | Cambio de contraseña y borrado de cuenta |
+| `GET` `POST` `DELETE` | `/api/admin/codigos` | Gestión de códigos de acceso (ADMIN) |
+| `GET` | `/legal/privacidad` · `/legal/terminos` | Textos legales |
 
 ---
 
