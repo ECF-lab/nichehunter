@@ -1,16 +1,20 @@
 package com.elisei.youtube_outliers_agent;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BloqueoProgresivoTest {
 
     private static final long MINUTO = Duration.ofMinutes(1).toMillis();
-    private static final Duration CINCO_ANIOS = Duration.ofDays(5 * 365);
+    private static final Duration UN_DIA = Duration.ofDays(1);
 
     private void gastarCinco(BloqueoProgresivo b, long ahora) {
         for (int i = 0; i < 5; i++) assertTrue(b.permitir("k", ahora));
@@ -19,7 +23,7 @@ class BloqueoProgresivoTest {
 
     @Test
     void cadaTandaDeFallosBloqueaElDoble() {
-        BloqueoProgresivo b = new BloqueoProgresivo(5, CINCO_ANIOS);
+        BloqueoProgresivo b = new BloqueoProgresivo(5, UN_DIA);
         long ahora = 1_000_000;
         for (long minutos = 5; minutos <= 640; minutos *= 2) {
             gastarCinco(b, ahora);
@@ -29,9 +33,9 @@ class BloqueoProgresivoTest {
     }
 
     @Test
-    void llegaAAniosYNoPasaDelMaximo() {
-        BloqueoProgresivo b = new BloqueoProgresivo(5, CINCO_ANIOS);
-        long maximo = CINCO_ANIOS.toMillis();
+    void nuncaPasaDe24Horas() {
+        BloqueoProgresivo b = new BloqueoProgresivo(5, UN_DIA);
+        long maximo = UN_DIA.toMillis();
         long ahora = 1_000_000;
         // Cada vez vuelve a fallar justo al terminar el castigo.
         for (int tanda = 0; tanda < 40; tanda++) {
@@ -41,6 +45,29 @@ class BloqueoProgresivoTest {
             ahora += espera;
         }
         assertTrue(b.permitir("k", ahora));
+    }
+
+    @Test
+    void pasarseDePeticionesBloqueaLaIpEnteraDiezMinutos() throws Exception {
+        long[] ahora = {1_000_000};
+        LimiteIntentosFilter filtro = new LimiteIntentosFilter(() -> ahora[0]);
+        for (int i = 0; i < 300; i++) assertEquals(200, pedir(filtro, "10.0.0.1", "/login"));
+        assertEquals(429, pedir(filtro, "10.0.0.1", "/login"));
+        assertEquals(429, pedir(filtro, "10.0.0.1", "/images/logo.png"));
+        assertEquals(200, pedir(filtro, "10.0.0.2", "/login"));
+        ahora[0] += 10 * MINUTO - 1;
+        assertEquals(429, pedir(filtro, "10.0.0.1", "/login"));
+        ahora[0] += 2;
+        assertEquals(200, pedir(filtro, "10.0.0.1", "/login"));
+    }
+
+    private int pedir(LimiteIntentosFilter filtro, String ip, String ruta) throws Exception {
+        MockHttpServletRequest peticion = new MockHttpServletRequest("GET", ruta);
+        peticion.setServletPath(ruta);
+        peticion.addHeader("X-Real-IP", ip);
+        MockHttpServletResponse respuesta = new MockHttpServletResponse();
+        filtro.doFilter(peticion, respuesta, new MockFilterChain());
+        return respuesta.getStatus();
     }
 
     @Test

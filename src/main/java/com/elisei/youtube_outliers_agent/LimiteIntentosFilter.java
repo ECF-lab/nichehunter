@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * Límites de abuso: intentos de acceso, ritmo de peticiones y tamaño de lo que se envía.
@@ -36,11 +37,12 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
 
     private static final Duration VENTANA_GENERAL = Duration.ofMinutes(1);
     private static final Duration VENTANA_LOGIN = Duration.ofMinutes(15);
-    // Con IP y email el castigo llega a años; con solo la IP, a un día (muchas personas comparten IP).
-    private final BloqueoProgresivo porCuenta = new BloqueoProgresivo(5, Duration.ofDays(5 * 365));
+    // La espera por contraseñas falladas se va doblando, con un máximo de 24 horas.
+    private final BloqueoProgresivo porCuenta = new BloqueoProgresivo(5, Duration.ofDays(1));
     private final BloqueoProgresivo porIp = new BloqueoProgresivo(20, Duration.ofDays(1));
     private static final Duration VENTANA_LARGA = Duration.ofHours(1);
     private static final int MAX_PETICIONES_MINUTO = 300;
+    private static final Duration VETO = Duration.ofMinutes(10);
     private static final int MAX_LOGIN_EMAIL = 50;
     private static final int MAX_REGISTRO_IP = 10;
     private static final int MAX_CANJE_IP = 10;
@@ -52,6 +54,15 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
 
     private final Map<String, Contador> contadores = new ConcurrentHashMap<>();
     private volatile long ultimaPurga;
+    private final LongSupplier reloj;
+
+    public LimiteIntentosFilter() {
+        this(System::currentTimeMillis);
+    }
+
+    LimiteIntentosFilter(LongSupplier reloj) {
+        this.reloj = reloj;
+    }
 
     /** Parejas IP y email que ya entraron bien: a ellas no les afecta el tope por email. */
     private final Set<String> conocidos = Collections.newSetFromMap(Collections.synchronizedMap(
@@ -66,9 +77,19 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String ruta = request.getServletPath();
+        // Una IP que se pasa del límite queda fuera del todo (páginas, API e imágenes) durante 10 minutos.
+        String veto = "veto:" + ip(request);
+        long ahora = reloj.getAsLong();
+        Contador vetada = contadores.get(veto);
+        if (vetada != null && vetada.caduca() > ahora) {
+            rechazar(response, vetada.caduca() - ahora);
+            return;
+        }
         if (!ruta.startsWith("/images/") && !"/favicon.ico".equals(ruta)
                 && !permitir("general:" + ip(request), MAX_PETICIONES_MINUTO, VENTANA_GENERAL)) {
-            response.setStatus(429);
+            contadores.put(veto, new Contador(ahora + VETO.toMillis(), 1));
+            log.warn("IP bloqueada 10 minutos por exceso de peticiones: {}", ip(request));
+            rechazar(response, VETO.toMillis());
             return;
         }
         if ("POST".equals(request.getMethod())) {
@@ -106,6 +127,11 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
+    private static void rechazar(HttpServletResponse response, long faltan) {
+        response.setStatus(429);
+        response.setHeader("Retry-After", Long.toString((faltan + 999) / 1000));
+    }
+
     private static HttpServletRequest conCuerpo(HttpServletRequest request, byte[] cuerpo) {
         return new HttpServletRequestWrapper(request) {
             private final ByteArrayInputStream datos = new ByteArrayInputStream(cuerpo);
@@ -132,7 +158,7 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     private boolean permitirLogin(HttpServletRequest request) {
         String ip = ip(request);
         String email = email(request);
-        long ahora = System.currentTimeMillis();
+        long ahora = reloj.getAsLong();
         if (!porIp.permitir(ip, ahora)) return false;
         if (!porCuenta.permitir(ip + "|" + email, ahora)) {
             porIp.devolver(ip);
@@ -153,7 +179,7 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     }
 
     private boolean permitir(String clave, int maximo, Duration ventana) {
-        long ahora = System.currentTimeMillis();
+        long ahora = reloj.getAsLong();
         if (contadores.size() >= MAX_CONTADORES && !contadores.containsKey(clave)) {
             if (ahora - ultimaPurga > 10_000) {
                 ultimaPurga = ahora;
