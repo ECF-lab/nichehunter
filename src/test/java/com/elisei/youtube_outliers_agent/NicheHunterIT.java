@@ -116,6 +116,9 @@ class NicheHunterIT {
     RegistroPendiente registros;
 
     @Autowired
+    CorreoService correo;
+
+    @Autowired
     LimpiezaDatosJob limpieza;
 
     @Autowired
@@ -131,6 +134,7 @@ class NicheHunterIT {
         PETICIONES_IA.clear();
         CORREOS.clear();
         registros.olvidarLimites();
+        correo.olvidarLimites();
     }
 
     private String pedirEnlace(Navegador n, String email) throws InterruptedException {
@@ -167,11 +171,15 @@ class NicheHunterIT {
         Navegador n = new Navegador();
         n.get("/olvide");
         assertEquals("/olvide?enviado", destino(n.post("/olvide", "email", "nadie@prueba.test")));
-        for (int i = 0; i < 3; i++) pedirEnlace(new Navegador(), "a@prueba.test");
-        Navegador cuarto = new Navegador();
-        cuarto.get("/olvide");
-        assertEquals("/olvide?bloqueado", destino(cuarto.post("/olvide", "email", "a@prueba.test")));
-        assertEquals(4, CORREOS.size()); // 1 de confirmar la cuenta y 3 de recuperar
+        // Insistir con el email de otro no lo bloquea, y solo sale un correo cada 20 minutos.
+        for (int i = 0; i < 6; i++) {
+            Navegador otro = new Navegador();
+            otro.get("/olvide");
+            assertEquals("/olvide?enviado", destino(otro.post("/olvide", "email", "a@prueba.test")));
+        }
+        esperarCorreo(1, "restablecer?token=");
+        Thread.sleep(300);
+        assertEquals(2, CORREOS.size()); // 1 de confirmar la cuenta y 1 de recuperar
     }
 
     /** Un navegador mínimo: guarda cookies y manda el token CSRF. Cada uno tiene su propia IP. */
@@ -372,7 +380,9 @@ class NicheHunterIT {
             destinos.add(confirmar(n, token(email, "confirmar", 0), CLAVE));
         }
         assertEquals(1, destinos.stream().filter("/login?confirmada"::equals).count(), destinos.toString());
-        assertEquals(2, destinos.stream().filter("/login?sinCodigo"::equals).count(), destinos.toString());
+        assertEquals(2, destinos.stream().filter("/registro?sinCodigo"::equals).count(), destinos.toString());
+        // Sin código no hay cuenta: siguen pendientes.
+        assertEquals(2, entero("select count(*) from usuarios where confirmacion_pendiente"));
         assertEquals(1, entero("select usos_actuales from codigos_acceso"));
         assertEquals(1, entero("select count(*) from usuarios where acceso_expira_en is not null"));
     }
@@ -489,9 +499,10 @@ class NicheHunterIT {
         for (int i = 0; i < 3; i++) {
             Navegador n = new Navegador();
             n.get("/reenviar");
-            ultimo = destino(n.post("/reenviar", "email", "p@prueba.test"));
+            assertEquals("/reenviar?enviado", destino(n.post("/reenviar", "email", "p@prueba.test")));
         }
-        assertEquals("/reenviar?bloqueado", ultimo);
+        Thread.sleep(300);
+        assertEquals(antes + 1, CORREOS.size());
         Navegador unaIp = new Navegador();
         unaIp.get("/reenviar");
         for (int i = 0; i < 6; i++) ultimo = destino(unaIp.post("/reenviar", "email", "x" + i + "@prueba.test"));
@@ -499,9 +510,50 @@ class NicheHunterIT {
     }
 
     @Test
+    void correosConTrucosSeRechazanSinEnviarNada() throws InterruptedException {
+        codigo("UNO", 1);
+        for (String malo : List.of("x <victima@prueba.test>", "a@prueba.test,b@prueba.test", "a@prueba.test b@prueba.test",
+                "\"x\"@prueba.test", "a@localhost", "a@@prueba.test", "a\r\nbcc:b@prueba.test", "x".repeat(65) + "@prueba.test")) {
+            String cuerpo = new Navegador().registrar(malo, CLAVE, "UNO").body();
+            assertTrue(cuerpo.contains("Email no v"), malo);
+        }
+        Thread.sleep(300);
+        assertTrue(CORREOS.isEmpty());
+        assertEquals(0, entero("select count(*) from usuarios"));
+        assertTrue(Validaciones.emailValido("juan.perez+yt@sub.gmail.com"));
+    }
+
+    @Test
+    void losCorreosTienenTopePorTipoYDireccion() throws InterruptedException {
+        for (int i = 0; i < 25; i++) correo.enviar(CorreoService.Tipo.CONFIRMAR, "buzon@prueba.test", "a", "b");
+        for (int i = 0; i < 5; i++) correo.enviar(CorreoService.Tipo.RECUPERAR, "buzon@prueba.test", "a", "b");
+        // Agotar un tipo no quita el de recuperar, ni el cupo común tampoco.
+        for (int i = 0; i < 80; i++) correo.enviar(CorreoService.Tipo.CONFIRMAR, "x" + i + "@prueba.test", "a", "b");
+        correo.enviar(CorreoService.Tipo.RECUPERAR, "otro@prueba.test", "a", "b");
+        esperarCorreo(0, "otro@prueba.test");
+        assertEquals(10 + 1 + 50 + 1, CORREOS.size());
+    }
+
+    @Test
+    void elEnlaceNoEnsenaElNumeroDeUsuario() throws InterruptedException {
+        codigo("UNO", 1);
+        String token = registrarPendiente(new Navegador(), "p@prueba.test", CLAVE, "UNO");
+        assertEquals(2, token.split("\\.").length, token);
+        Usuario u = usuarios.findByEmail("p@prueba.test").orElseThrow();
+        assertNotEquals(enlaces.crearConfirmacion(u, 1000), enlaces.crearConfirmacion(u, 1000));
+    }
+
+    @Test
+    void losErroresNoDejanDireccionesNiClavesEnElRegistro() {
+        String texto = RegistroSeguro.describir(new RuntimeException(
+                "403: \"you can only send to (dueno@gmail.com)\" key re_AbCd1234_efgh5678"));
+        assertFalse(texto.contains("dueno@gmail.com") || texto.contains("re_AbCd"), texto);
+    }
+
+    @Test
     void sinServicioDeCorreoElRegistroEstaCerrado() {
         AuthController sinCorreo = new AuthController(null, null, null, null, null,
-                new CorreoService("", "http://127.0.0.1:1", "x"), null);
+                new CorreoService("", "http://127.0.0.1:1", "x", 60), null);
         var modelo = new org.springframework.ui.ExtendedModelMap();
         assertEquals("registro", sinCorreo.registrar("a@prueba.test", CLAVE, "X", modelo));
         assertTrue(String.valueOf(modelo.get("error")).contains("cerrado"));

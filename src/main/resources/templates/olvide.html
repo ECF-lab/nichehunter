@@ -27,7 +27,7 @@
   <form class="box" method="post" th:action="@{/olvide}">
     <h1>Recuperar contraseña</h1>
     <p class="sub">Te enviamos un enlace a tu correo</p>
-    <div th:if="${param.enviado}" class="msg msg-ok">Si hay una cuenta con ese email, en unos minutos recibirás el enlace. Mira también en spam.</div>
+    <div th:if="${param.enviado}" class="msg msg-ok">Si hay una cuenta con ese email, en unos minutos recibirás el enlace (si pediste uno hace poco, usa ese). Mira también en spam.</div>
     <div th:if="${param.bloqueado}" class="msg msg-err">Demasiadas peticiones. Espera una hora.</div>
     <div th:unless="${activado}" class="msg msg-err">La recuperación por correo no está activada todavía.</div>
     <label for="email">Email</label>

@@ -30,6 +30,7 @@
 
     <div th:if="${param.bloqueado}" class="msg msg-err">Demasiados intentos. Espera un rato (puede llegar a una hora) y vuelve a probar.</div>
     <div th:if="${param.enviado}" class="msg" style="background:#143322;color:#9ff2c2">Revisa tu correo (mira también en spam) para terminar. ¿No llega? <a href="/reenviar" style="color:inherit">Reenviar</a>.</div>
+    <div th:if="${param.sinCodigo}" class="msg msg-err">Tu código de invitación ya no está disponible. Regístrate otra vez con otro código.</div>
     <div th:if="${error}" class="msg msg-err" th:text="${error}">error</div>
 
     <label for="email">Email</label>

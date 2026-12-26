@@ -33,7 +33,6 @@
     <div th:if="${param.logout}" class="msg msg-ok">Sesión cerrada.</div>
     <div th:if="${param.cambiada}" class="msg msg-ok">Contraseña cambiada. Entra con la nueva.</div>
     <div th:if="${param.confirmada}" class="msg msg-ok">Correo confirmado. Ya puedes entrar.</div>
-    <div th:if="${param.sinCodigo}" class="msg msg-ok">Correo confirmado, pero tu código ya se había agotado. Entra y canjea otro.</div>
     <div th:if="${param.caducada}" class="msg msg-err">Tu sesión ha caducado. Vuelve a entrar.</div>
 
     <label for="email">Email</label>

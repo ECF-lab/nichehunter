@@ -100,7 +100,7 @@ public class OutlierSearchService {
             }
             YoutubeSearchResponse searchResponse;
             try {
-                searchResponse = pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos);
+                searchResponse = pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos, usuarioId);
             } catch (org.springframework.web.client.RestClientException ex) {
                 // Si el fallo es nuestro o de Google, no se gasta el punto. Una petición mal formada (400) sí.
                 if (!(ex instanceof HttpClientErrorException mala && mala.getStatusCode().value() == 400)) {
@@ -246,7 +246,7 @@ public class OutlierSearchService {
 
     private YoutubeSearchResponse pedirPagina(FiltrosBusqueda filtros, String pageToken,
                                               String publishedAfter, String publishedBefore,
-                                              String orden, boolean soloCortos) {
+                                              String orden, boolean soloCortos, Long usuarioId) {
         try {
             return youtubeApiService.searchVideos(filtros.query(), pageToken, filtros.idioma(),
                     publishedAfter, publishedBefore, orden, soloCortos);
@@ -254,7 +254,8 @@ public class OutlierSearchService {
             // Un pageToken caducado o inválido da 400: empezamos de nuevo por la primera página.
             // Cualquier otro error (por ejemplo 403 por cuota agotada) se deja subir tal cual.
             // El segundo intento es otra búsqueda: también cuenta para el cupo del día.
-            if (pageToken != null && e.getStatusCode().value() == 400 && youtubeApiService.reservarBusqueda()) {
+            if (pageToken != null && e.getStatusCode().value() == 400 && puntosService.consumir(usuarioId, 1)
+                    && youtubeApiService.reservarBusqueda()) {
                 return youtubeApiService.searchVideos(filtros.query(), null, filtros.idioma(),
                         publishedAfter, publishedBefore, orden, soloCortos);
             }

@@ -81,6 +81,15 @@ final class Validaciones {
         }
     }
 
+    // Solo una dirección suelta: sin nombres, ángulos, comas ni espacios que el servicio de correo
+    // pudiera interpretar como otro destinatario.
+    private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile(
+            "[a-z0-9._%+'-]{1,64}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}");
+
+    static boolean emailValido(String email) {
+        return email.length() <= 254 && EMAIL.matcher(email).matches();
+    }
+
     /** Devuelve el motivo del rechazo, o null si la contraseña vale. */
     static String errorContrasena(String password) {
         if (password == null || password.length() < 8) return "La contraseña debe tener al menos 8 caracteres.";

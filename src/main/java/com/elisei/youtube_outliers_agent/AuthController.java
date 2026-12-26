@@ -82,7 +82,7 @@ public class AuthController {
             return "registro";
         }
         String emailLimpio = email == null ? "" : email.trim().toLowerCase();
-        if (emailLimpio.isEmpty() || !emailLimpio.contains("@")) {
+        if (!Validaciones.emailValido(emailLimpio)) {
             model.addAttribute("error", "Email no válido.");
             return "registro";
         }

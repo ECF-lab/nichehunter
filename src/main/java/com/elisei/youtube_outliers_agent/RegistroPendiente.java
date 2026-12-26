@@ -60,7 +60,7 @@ class RegistroPendiente {
     synchronized void registrar(String email, String huella, String codigo) {
         Usuario existente = usuarioRepository.findByEmail(email).orElse(null);
         if (existente != null && !existente.pendiente()) {
-            correo.enviar(email, "Ya tienes cuenta en NicheHunter",
+            correo.enviar(CorreoService.Tipo.AVISO, email, "Ya tienes cuenta en NicheHunter",
                     "Alguien ha intentado crear una cuenta con tu correo, pero ya tienes una. No ha cambiado nada.\n\n"
                             + "Entrar: " + urlPublica + "/login\n¿No recuerdas la contraseña? " + urlPublica + "/olvide");
             return;
@@ -70,14 +70,14 @@ class RegistroPendiente {
         nuevo.setConfirmacionPendiente(true);
         nuevo.setCodigoPendiente(codigo);
         try {
-            enviarEnlace(usuarioRepository.save(nuevo));
+            enviarEnlace(CorreoService.Tipo.CONFIRMAR, usuarioRepository.save(nuevo));
         } catch (DataIntegrityViolationException e) {
             // Se confirmó o se registró a la vez: se queda lo que ya hay.
         }
     }
 
-    void enviarEnlace(Usuario u) {
-        correo.enviar(u.getEmail(), "Confirma tu correo en NicheHunter",
+    void enviarEnlace(CorreoService.Tipo tipo, Usuario u) {
+        correo.enviar(tipo, u.getEmail(), "Confirma tu correo en NicheHunter",
                 "Para terminar de crear tu cuenta abre este enlace (caduca en " + EnlaceRecuperacion.HORAS_CONFIRMAR
                         + " horas) y escribe tu contraseña:\n\n" + urlPublica + "/confirmar?token="
                         + enlaces.crearConfirmacion(u)

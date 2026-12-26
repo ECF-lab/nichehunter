@@ -27,7 +27,7 @@
   <form class="box" method="post" th:action="@{/reenviar}">
     <h1>Reenviar confirmación</h1>
     <p class="sub">NicheHunter</p>
-    <div th:if="${param.enviado}" class="msg msg-ok">Si hay una cuenta sin confirmar con ese email, en unos minutos recibirás el enlace. Mira también en spam.</div>
+    <div th:if="${param.enviado}" class="msg msg-ok">Si hay una cuenta sin confirmar con ese email, en unos minutos recibirás el enlace (si pediste uno hace poco, usa ese). Mira también en spam.</div>
     <div th:if="${param.bloqueado}" class="msg msg-err">Demasiadas peticiones. Espera una hora.</div>
     <label for="email">Email</label>
     <input id="email" name="email" type="email" autocomplete="username" maxlength="200" required>

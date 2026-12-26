@@ -43,6 +43,7 @@ public class RecuperacionController {
     public String pedir(@RequestParam String email) {
         if (!correo.activado()) return "redirect:/olvide";
         usuarioRepository.findByEmail(email.trim().toLowerCase()).filter(u -> !u.pendiente()).ifPresent(u -> correo.enviar(
+                CorreoService.Tipo.RECUPERAR,
                 u.getEmail(),
                 "Cambia tu contraseña de NicheHunter",
                 "Has pedido cambiar tu contraseña. Abre este enlace (caduca en "

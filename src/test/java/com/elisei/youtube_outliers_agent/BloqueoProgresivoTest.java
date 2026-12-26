@@ -71,6 +71,13 @@ class BloqueoProgresivoTest {
     }
 
     @Test
+    void conElContadorLlenoNoSeVetaANadieNuevo() throws Exception {
+        LimiteIntentosFilter filtro = new LimiteIntentosFilter(() -> 1_000_000L);
+        for (int i = 0; i < 50_000; i++) pedir(filtro, "10." + (i >> 16) + "." + ((i >> 8) & 255) + "." + (i & 255), "/login");
+        for (int i = 0; i < 3; i++) assertEquals(200, pedir(filtro, "192.168.1.1", "/login"));
+    }
+
+    @Test
     void acertarBorraElHistorialYDescontarNoBloquea() {
         BloqueoProgresivo b = new BloqueoProgresivo(5, Duration.ofDays(1));
         gastarCinco(b, 1000);

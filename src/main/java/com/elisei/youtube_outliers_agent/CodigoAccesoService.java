@@ -91,6 +91,18 @@ public class CodigoAccesoService {
         return expira;
     }
 
+    /**
+     * Confirma el correo y gasta el código en la misma transacción: si el código ya no sirve,
+     * la cuenta se queda sin confirmar (IllegalArgumentException).
+     */
+    @Transactional
+    public void confirmarYCanjear(Long usuarioId, String codigo) {
+        if (usuarioRepository.confirmar(usuarioId) == 0) {
+            throw new IllegalStateException("La cuenta ya no está pendiente");
+        }
+        canjear(usuarioId, codigo);
+    }
+
     /** Devuelve el código si existe y le queda al menos un uso; si no, null. No lo consume. */
     public CodigoAcceso buscarCanjeable(String codigoTexto) {
         if (codigoTexto == null || codigoTexto.isBlank()) return null;

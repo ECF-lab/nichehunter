@@ -47,7 +47,7 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     private static final int MAX_REGISTRO_IP = 10;
     static final String RECUPERADA = "cuentaRecuperada";
     private static final int MAX_RECUPERAR_IP = 5;
-    private static final int MAX_RECUPERAR_EMAIL = 3;
+    private static final int MAX_RECUPERAR_IP_DIA = 20;
     private static final int MAX_CANJE_IP = 10;
     private static final int MAX_CUENTA_IP = 10;
     private static final int MAX_CONTADORES = 50_000;
@@ -57,6 +57,9 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
 
     private final Map<String, Contador> contadores = new ConcurrentHashMap<>();
     private volatile long ultimaPurga;
+    private final Map<String, Contador> ritmo = new ConcurrentHashMap<>();
+    private final Map<String, Contador> vetos = new ConcurrentHashMap<>();
+    private volatile long ultimaPurgaRitmo;
     private final LongSupplier reloj;
 
     public LimiteIntentosFilter() {
@@ -83,14 +86,14 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
         // Una IP que se pasa del límite queda fuera del todo (páginas, API e imágenes) durante 10 minutos.
         String veto = "veto:" + ip(request);
         long ahora = reloj.getAsLong();
-        Contador vetada = contadores.get(veto);
+        Contador vetada = vetos.get(veto);
         if (vetada != null && vetada.caduca() > ahora) {
             rechazar(response, vetada.caduca() - ahora);
             return;
         }
-        if (!ruta.startsWith("/images/") && !"/favicon.ico".equals(ruta)
-                && !permitir("general:" + ip(request), MAX_PETICIONES_MINUTO, VENTANA_GENERAL)) {
-            contadores.put(veto, new Contador(ahora + VETO.toMillis(), 1));
+        if (!ruta.startsWith("/images/") && !"/favicon.ico".equals(ruta) && excedeRitmo(ip(request), ahora)) {
+            if (vetos.size() >= MAX_CONTADORES) vetos.values().removeIf(c -> c.caduca() < ahora);
+            if (vetos.size() < MAX_CONTADORES) vetos.put(veto, new Contador(ahora + VETO.toMillis(), 1));
             log.warn("IP bloqueada 10 minutos por exceso de peticiones: {}", ip(request));
             rechazar(response, VETO.toMillis());
             return;
@@ -107,8 +110,9 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
             }
             // Tope por IP y por email: nadie puede llenar de correos el buzón de otro.
             if (("/olvide".equals(ruta) || "/reenviar".equals(ruta))
+                    // Por email no se bloquea: cualquiera podría gastar el cupo de otro.
                     && !(permitir(ruta + ":" + ip(request), MAX_RECUPERAR_IP, VENTANA_LARGA)
-                    && permitir(ruta + "-email:" + email(request), MAX_RECUPERAR_EMAIL, VENTANA_LARGA))) {
+                    && permitir(ruta + "-dia:" + ip(request), MAX_RECUPERAR_IP_DIA, Duration.ofDays(1)))) {
                 bloquear(request, response, ruta);
                 return;
             }
@@ -149,6 +153,8 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
         if (request.getAttribute(RECUPERADA) instanceof String email) {
             porCuenta.olvidar(ip(request) + "|" + email);
             contadores.remove("login-email:" + email);
+            // Desde aquí ya no le afectan los fallos que otros hagan con su email.
+            conocidos.add(ip(request) + "|" + email);
         }
     }
 
@@ -201,6 +207,21 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
         porCuenta.olvidar(ip + "|" + email);
         porIp.devolver(ip);
         descontar("login-email:" + email);
+    }
+
+    /** Con el mapa lleno se deja pasar: no saber contar a alguien no es motivo para vetarlo. */
+    private boolean excedeRitmo(String ip, long ahora) {
+        if (ritmo.size() >= MAX_CONTADORES && !ritmo.containsKey(ip)) {
+            if (ahora - ultimaPurgaRitmo > 10_000) {
+                ultimaPurgaRitmo = ahora;
+                ritmo.values().removeIf(c -> c.caduca() < ahora);
+            }
+            if (ritmo.size() >= MAX_CONTADORES) return false;
+        }
+        return ritmo.compute(ip, (k, c) -> c == null || c.caduca() < ahora
+                ? new Contador(ahora + VENTANA_GENERAL.toMillis(), 1)
+                : new Contador(c.caduca(), Math.min(c.intentos() + 1, MAX_PETICIONES_MINUTO + 1)))
+                .intentos() > MAX_PETICIONES_MINUTO;
     }
 
     private boolean permitir(String clave, int maximo, Duration ventana) {

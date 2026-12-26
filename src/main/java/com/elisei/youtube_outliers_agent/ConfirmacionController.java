@@ -42,21 +42,22 @@ public class ConfirmacionController {
         Usuario u = enlaces.comprobarConfirmacion(token).orElse(null);
         // Pedir la contraseña evita activar una cuenta que otra persona creó con tu correo.
         boolean correcta = u != null && password.length() <= 200 && passwordEncoder.matches(password, u.getPasswordHash());
-        String codigo = u == null ? null : u.getCodigoPendiente();
-        if (!correcta || usuarioRepository.confirmar(u.getId()) == 0) {
-            model.addAttribute("valido", u != null && !correcta);
+        if (!correcta) {
+            model.addAttribute("valido", u != null);
             model.addAttribute("token", token);
-            model.addAttribute("error", u != null && !correcta ? "Esa no es la contraseña que pusiste al registrarte." : null);
+            model.addAttribute("error", u == null ? null : "Esa no es la contraseña que pusiste al registrarte.");
             return "confirmar";
         }
-        registros.confirmado(codigo, u.getEmail());
-        request.setAttribute(LimiteIntentosFilter.RECUPERADA, u.getEmail());
         try {
-            codigoAccesoService.canjear(u.getId(), codigo);
+            codigoAccesoService.confirmarYCanjear(u.getId(), u.getCodigoPendiente());
         } catch (IllegalArgumentException e) {
-            // El código se agotó mientras tanto: la cuenta vale y puede canjear otro.
-            return "redirect:/login?sinCodigo";
+            return "redirect:/registro?sinCodigo";
+        } catch (IllegalStateException e) {
+            // Otra petición la confirmó o la sustituyó justo antes.
+            return "redirect:/confirmar";
         }
+        registros.confirmado(u.getCodigoPendiente(), u.getEmail());
+        request.setAttribute(LimiteIntentosFilter.RECUPERADA, u.getEmail());
         return "redirect:/login?confirmada";
     }
 
@@ -69,7 +70,7 @@ public class ConfirmacionController {
     public String reenviar(@RequestParam String email) {
         usuarioRepository.findByEmail(email.trim().toLowerCase())
                 .filter(Usuario::pendiente)
-                .ifPresent(registros::enviarEnlace);
+                .ifPresent(u -> registros.enviarEnlace(CorreoService.Tipo.REENVIO, u));
         return "redirect:/reenviar?enviado";
     }
 }

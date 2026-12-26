@@ -36,7 +36,9 @@ final class BloqueoProgresivo {
         if (estados.size() >= MAX_ENTRADAS && !estados.containsKey(clave)) {
             if (ahora - ultimaPurga > 10_000) {
                 ultimaPurga = ahora;
-                estados.values().removeIf(e -> e.hasta() < ahora);
+                estados.values().removeIf(e -> e.caducado(ahora));
+                // Si aún está lleno, salen los que nunca han llegado a bloquearse.
+                if (estados.size() >= MAX_ENTRADAS) estados.values().removeIf(e -> e.nivel() == 0);
             }
             // Si aun así no cabe, no se sigue: quedan los demás límites.
             if (estados.size() >= MAX_ENTRADAS) return true;
