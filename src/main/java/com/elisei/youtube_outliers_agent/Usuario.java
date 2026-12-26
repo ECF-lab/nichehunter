@@ -55,6 +55,18 @@ public class Usuario {
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro = LocalDateTime.now();
 
+    /** true = falta confirmar el correo. Vacío en las cuentas confirmadas y en las anteriores a la confirmación. */
+    @Column(name = "confirmacion_pendiente")
+    private Boolean confirmacionPendiente;
+
+    /** Código de invitación apuntado pero sin gastar hasta que se confirme el correo. */
+    @Column(name = "codigo_pendiente")
+    private String codigoPendiente;
+
+    public boolean pendiente() {
+        return Boolean.TRUE.equals(confirmacionPendiente);
+    }
+
     public Usuario(String email, String passwordHash) {
         this.email = email;
         this.passwordHash = passwordHash;

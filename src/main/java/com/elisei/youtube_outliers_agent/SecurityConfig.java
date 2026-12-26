@@ -87,6 +87,8 @@ public class SecurityConfig {
                                 "/registro",
                                 "/olvide",
                                 "/restablecer",
+                                "/confirmar",
+                                "/reenviar",
                                 "/api/auth/registro",
                                 "/images/**",
                                 "/css/**",

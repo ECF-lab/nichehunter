@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 class EnlaceRecuperacion {
 
     static final long MINUTOS = 30;
+    static final long HORAS_CONFIRMAR = 24;
 
     private final byte[] clave;
     private final UsuarioRepository usuarioRepository;
@@ -35,12 +36,32 @@ class EnlaceRecuperacion {
     }
 
     String crear(Usuario u) {
-        long caduca = System.currentTimeMillis() + MINUTOS * 60_000;
-        return u.getId() + "." + caduca + "." + firmar(u.getId(), caduca, u.getPasswordHash());
+        return crear("recuperar", u, System.currentTimeMillis() + MINUTOS * 60_000);
+    }
+
+    /** Enlace de confirmar correo. Lleva otra firma: no vale para cambiar la contraseña, ni al revés. */
+    String crearConfirmacion(Usuario u) {
+        return crearConfirmacion(u, System.currentTimeMillis() + HORAS_CONFIRMAR * 60 * 60_000);
+    }
+
+    String crearConfirmacion(Usuario u, long caduca) {
+        return crear("confirmar", u, caduca);
+    }
+
+    private String crear(String uso, Usuario u, long caduca) {
+        return u.getId() + "." + caduca + "." + firmar(uso, u.getId(), caduca, u.getPasswordHash());
     }
 
     /** El usuario del enlace, o vacío si está caducado, tocado o ya usado. */
     Optional<Usuario> comprobar(String token) {
+        return comprobar("recuperar", token).filter(u -> !u.pendiente());
+    }
+
+    Optional<Usuario> comprobarConfirmacion(String token) {
+        return comprobar("confirmar", token).filter(Usuario::pendiente);
+    }
+
+    private Optional<Usuario> comprobar(String uso, String token) {
         if (token == null || token.length() > 200) return Optional.empty();
         String[] partes = token.split("\\.");
         if (partes.length != 3) return Optional.empty();
@@ -49,18 +70,18 @@ class EnlaceRecuperacion {
             long caduca = Long.parseLong(partes[1]);
             if (caduca < System.currentTimeMillis()) return Optional.empty();
             return usuarioRepository.findById(id).filter(u -> MessageDigest.isEqual(
-                    firmar(id, caduca, u.getPasswordHash()).getBytes(StandardCharsets.UTF_8),
+                    firmar(uso, id, caduca, u.getPasswordHash()).getBytes(StandardCharsets.UTF_8),
                     partes[2].getBytes(StandardCharsets.UTF_8)));
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
     }
 
-    private String firmar(long id, long caduca, String huella) {
+    private String firmar(String uso, long id, long caduca, String huella) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(clave, "HmacSHA256"));
-            byte[] firma = mac.doFinal(("recuperar|" + id + "|" + caduca + "|" + huella)
+            byte[] firma = mac.doFinal((uso + "|" + id + "|" + caduca + "|" + huella)
                     .getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(firma);
         } catch (GeneralSecurityException e) {

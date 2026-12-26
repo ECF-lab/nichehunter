@@ -106,10 +106,15 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
                 return;
             }
             // Tope por IP y por email: nadie puede llenar de correos el buzón de otro.
-            if ("/olvide".equals(ruta)
-                    && !(permitir("olvide:" + ip(request), MAX_RECUPERAR_IP, VENTANA_LARGA)
-                    && permitir("olvide-email:" + email(request), MAX_RECUPERAR_EMAIL, VENTANA_LARGA))) {
-                bloquear(request, response, "/olvide");
+            if (("/olvide".equals(ruta) || "/reenviar".equals(ruta))
+                    && !(permitir(ruta + ":" + ip(request), MAX_RECUPERAR_IP, VENTANA_LARGA)
+                    && permitir(ruta + "-email:" + email(request), MAX_RECUPERAR_EMAIL, VENTANA_LARGA))) {
+                bloquear(request, response, ruta);
+                return;
+            }
+            if ("/confirmar".equals(ruta)
+                    && !permitir("confirmar:" + ip(request), MAX_CUENTA_IP, VENTANA_LARGA)) {
+                bloquear(request, response, "/reenviar");
                 return;
             }
             if ("/restablecer".equals(ruta)

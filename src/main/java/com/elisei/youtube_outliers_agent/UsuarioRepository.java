@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,6 +19,22 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Usuario u set u.passwordHash = :huella where u.id = :id")
     int cambiarContrasena(@Param("id") Long id, @Param("huella") String huella);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("update Usuario u set u.confirmacionPendiente = null, u.codigoPendiente = null "
+            + "where u.id = :id and u.confirmacionPendiente = true")
+    int confirmar(@Param("id") Long id);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("delete from Usuario u where u.email = :email and u.confirmacionPendiente = true")
+    int borrarPendiente(@Param("email") String email);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("delete from Usuario u where u.confirmacionPendiente = true and u.fechaRegistro < :limite")
+    int borrarPendientesAnterioresA(@Param("limite") LocalDateTime limite);
 
     // Cada cambio va en una sola orden SQL: así dos peticiones a la vez no pueden gastar lo mismo.
 
