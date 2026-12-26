@@ -570,7 +570,7 @@
             </select>
             <div class="label-ayuda" style="margin-top:14px"><label data-i18n="label_clave_api">Tu clave de API</label></div>
             <div style="display:flex; gap:8px;">
-                <input type="password" id="claveIA" data-i18n-placeholder="placeholder_clave" placeholder="Pega aquí tu clave">
+                <input type="password" id="claveIA" autocomplete="new-password" data-lpignore="true" readonly data-editable data-i18n-placeholder="placeholder_clave" placeholder="Pega aquí tu clave">
                 <button class="btn-ia" id="btnEnviarAnalisis" data-i18n="btn_analizar">Analizar</button>
             </div>
             <a id="enlaceClave" href="#" target="_blank" style="font-size:12px; color:#22d3ee; display:inline-block; margin-top:8px;">Conseguir clave →</a>
@@ -965,10 +965,10 @@
 
     function tarjetaResultadoHtml(o) {
         return `
-      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
+      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${escaparHtml(o.videoUrl)}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy">
+          <img src="${escaparHtml(o.thumbnailUrl)}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
@@ -988,10 +988,10 @@
 
     function tarjetaHistorialHtml(o) {
         return `
-      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
+      <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${escaparHtml(o.videoUrl)}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy">
+          <img src="${escaparHtml(o.thumbnailUrl)}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
@@ -1013,7 +1013,7 @@
       <div class="tarjeta tarjeta-historial" data-id="${o.id}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy">
+          <img src="${escaparHtml(o.thumbnailUrl)}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
@@ -1390,7 +1390,7 @@
             }
             pintarBotonSelTodoResultados();
         } else {
-            window.open(tarjeta.dataset.url, '_blank');
+            window.open(tarjeta.dataset.url, '_blank', 'noopener,noreferrer');
         }
     });
 
@@ -1624,7 +1624,7 @@
                     tarjeta.classList.add('seleccionada');
                 }
             } else {
-                window.open(tarjeta.dataset.url, '_blank');
+                window.open(tarjeta.dataset.url, '_blank', 'noopener,noreferrer');
             }
         });
 

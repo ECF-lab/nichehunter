@@ -7,6 +7,9 @@ plugins {
 group = 'com.elisei'
 version = '0.0.1-SNAPSHOT'
 
+// Versión de Tomcat sin CVE-2026-118028; quitar cuando Spring Boot la traiga.
+ext['tomcat.version'] = '11.0.29'
+
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(17)

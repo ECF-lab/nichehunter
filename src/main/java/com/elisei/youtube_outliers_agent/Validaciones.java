@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -43,6 +44,12 @@ final class Validaciones {
         if (!TIPOS.contains(tipo)) throw mal("Tipo de contenido no válido.");
         String idioma = f.idioma() == null || f.idioma().isBlank() ? null : f.idioma().trim();
         if (idioma != null && !IDIOMA.matcher(idioma).matches()) throw mal("Idioma no válido.");
+        for (LocalDate fecha : new LocalDate[]{f.canalCreadoDesde(), f.canalCreadoHasta(),
+                f.videoPublicadoDesde(), f.videoPublicadoHasta()}) {
+            if (fecha != null && (fecha.getYear() < 2005 || fecha.isAfter(LocalDate.now().plusDays(1)))) {
+                throw mal("Las fechas deben estar entre 2005 y hoy.");
+            }
+        }
         return new FiltrosBusqueda(nicho, f.ratioMinimo(), f.vistasMinimas(), tipo, f.subsMinimo(), f.subsMaximo(),
                 f.canalCreadoDesde(), f.canalCreadoHasta(), f.videoPublicadoDesde(), f.videoPublicadoHasta(), idioma);
     }

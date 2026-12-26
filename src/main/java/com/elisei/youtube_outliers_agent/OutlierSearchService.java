@@ -102,8 +102,10 @@ public class OutlierSearchService {
             try {
                 searchResponse = pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos);
             } catch (org.springframework.web.client.RestClientException ex) {
-                // Google no atendió la llamada: no se gasta el punto del usuario.
-                puntosService.devolver(usuarioId, 1);
+                // Si el fallo es nuestro o de Google, no se gasta el punto. Una petición mal formada (400) sí.
+                if (!(ex instanceof HttpClientErrorException mala && mala.getStatusCode().value() == 400)) {
+                    puntosService.devolver(usuarioId, 1);
+                }
                 if (ex instanceof HttpClientErrorException e && esCuotaAgotada(e)) {
                     cuotaAgotada = true;
                     log.warn("[BUSQUEDA usuario={} segundoPlano={}] parada: cuota diaria de YouTube agotada", usuarioId, desdeSegundoPlano);
@@ -251,7 +253,8 @@ public class OutlierSearchService {
         } catch (HttpClientErrorException e) {
             // Un pageToken caducado o inválido da 400: empezamos de nuevo por la primera página.
             // Cualquier otro error (por ejemplo 403 por cuota agotada) se deja subir tal cual.
-            if (pageToken != null && e.getStatusCode().value() == 400) {
+            // El segundo intento es otra búsqueda: también cuenta para el cupo del día.
+            if (pageToken != null && e.getStatusCode().value() == 400 && youtubeApiService.reservarBusqueda()) {
                 return youtubeApiService.searchVideos(filtros.query(), null, filtros.idioma(),
                         publishedAfter, publishedBefore, orden, soloCortos);
             }

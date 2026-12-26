@@ -72,6 +72,7 @@ public class BusquedaIntensivaService {
     /** Estado mutable de un trabajo. Los campos son volatile porque los escribe un hilo y los lee otro. */
     private static class Trabajo {
         final Long usuarioId;
+        volatile boolean cancelado = false;
         final Instant creado = Instant.now();
         volatile String fase = "EXPANDIENDO";
         volatile int frasesHechas = 0;
@@ -137,7 +138,8 @@ public class BusquedaIntensivaService {
     /** Id de la búsqueda intensiva más reciente del usuario (en curso o terminada), o null si no hay ninguna guardada. */
     /** Olvida los trabajos de una cuenta que se borra. */
     public void olvidar(Long usuarioId) {
-        trabajos.values().removeIf(t -> t.usuarioId.equals(usuarioId));
+        trabajos.values().stream().filter(t -> t.usuarioId.equals(usuarioId)).forEach(t -> t.cancelado = true);
+        trabajos.values().removeIf(t -> t.cancelado && !t.enCurso());
     }
 
     public String idUltima(Long usuarioId) {
@@ -208,6 +210,10 @@ public class BusquedaIntensivaService {
             Map<String, OutlierResultado> acumulado = new LinkedHashMap<>();
             int[] suma = new int[8];
             for (int i = 0; i < frases.size(); i++) {
+                if (t.cancelado) {
+                    t.fase = "TERMINADO";
+                    return;
+                }
                 int paginas = paginasPorFrase.get(frases.get(i));
                 int gastados = puntosInicio - puntosService.puntosActuales(uid);
                 t.puntosGastados = gastados;

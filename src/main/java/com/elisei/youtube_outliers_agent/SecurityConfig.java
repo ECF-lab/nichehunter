@@ -20,6 +20,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
+import org.springframework.security.web.savedrequest.NullRequestCache;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -68,9 +70,12 @@ public class SecurityConfig {
         http
                 .addFilterBefore(limite, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(sesionValida, AuthorizationFilter.class)
+                // Sin caché de peticiones: un visitante anónimo no crea sesiones en el servidor.
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .headers(headers -> headers
                         .contentSecurityPolicy(c -> c.policyDirectives(csp))
-                        .referrerPolicy(r -> r.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=(), payment=()")))
                 // CSRF activado en modo "SPA": el token viaja en la cookie XSRF-TOKEN y las páginas
                 // lo devuelven en la cabecera X-XSRF-TOKEN en cada petición que modifica algo.
                 // Los formularios Thymeleaf con th:action lo incluyen solos.
@@ -102,7 +107,7 @@ public class SecurityConfig {
                         .failureHandler((request, response, exception) -> {
                             // Sin el email: basta con saber que ha habido un fallo y desde dónde.
                             LoggerFactory.getLogger(SecurityConfig.class)
-                                    .warn("Inicio de sesión fallido desde {}", request.getRemoteAddr());
+                                    .warn("Inicio de sesión fallido desde {}", LimiteIntentosFilter.ip(request));
                             response.sendRedirect(request.getContextPath() + "/login?error");
                         })
                         .permitAll()

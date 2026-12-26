@@ -33,12 +33,6 @@ public class SesionValidaFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
-        String ruta = request.getServletPath();
-        return ruta.startsWith("/images/") || ruta.startsWith("/legal/") || "/favicon.ico".equals(ruta);
-    }
-
-    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

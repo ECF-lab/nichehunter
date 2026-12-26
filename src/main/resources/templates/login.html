@@ -29,7 +29,7 @@
     <p class="sub">NicheHunter</p>
 
     <div th:if="${param.error}" class="msg msg-err">Email o contraseña incorrectos.</div>
-    <div th:if="${param.bloqueado}" class="msg msg-err">Demasiados intentos. Espera un rato (puede llegar a una hora) y vuelve a probar.</div>
+    <div th:if="${param.bloqueado}" class="msg msg-err">Demasiados intentos. Espera antes de volver a probar: cada vez que se repiten los fallos, la espera se alarga.</div>
     <div th:if="${param.logout}" class="msg msg-ok">Sesión cerrada.</div>
     <div th:if="${param.cambiada}" class="msg msg-ok">Contraseña cambiada. Entra con la nueva.</div>
     <div th:if="${param.registrado}" class="msg msg-ok">Cuenta creada. Ya puedes entrar.</div>

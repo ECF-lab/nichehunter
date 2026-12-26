@@ -140,7 +140,8 @@ public class IaBusquedaService {
                 try {
                     int idx = Integer.parseInt(partes[0].replaceAll("[^0-9]", ""));
                     boolean si = partes[1].trim().toUpperCase().startsWith("S");
-                    String motivo = partes.length > 2 ? partes[2].trim() : "";
+                    String motivo = partes.length > 2 ? partes[2].replaceAll("(?i)(https?://|www\\.)\\S+", "").trim() : "";
+                    if (motivo.length() > 120) motivo = motivo.substring(0, 120);
                     if (idx >= inicio && idx < fin) resultado.put(idx, new Veredicto(si, motivo));
                 } catch (NumberFormatException ignorada) {
                     // línea que no tiene el formato esperado: se salta
@@ -228,7 +229,8 @@ public class IaBusquedaService {
 
     private static String plano(String s, int max) {
         if (s == null) return "";
-        String p = s.replaceAll("\\s+", " ").trim();
+        // Sin "|" ni corchetes: una descripción no puede imitar las líneas de respuesta.
+        String p = s.replaceAll("\\s+", " ").replace('|', ' ').replace('[', '(').replace(']', ')').trim();
         return p.length() > max ? p.substring(0, max) : p;
     }
 }

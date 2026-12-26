@@ -43,6 +43,7 @@ public class CuentaController {
     }
 
     @PostMapping("/cuenta/contrasena")
+    @Transactional
     public String cambiarContrasena(@RequestParam String actual, @RequestParam String nueva,
                                     HttpServletRequest request, HttpServletResponse response, Model model) {
         Usuario u = usuarioActual.getUsuario();
@@ -53,8 +54,7 @@ public class CuentaController {
             model.addAttribute("error", error);
             return "cuenta";
         }
-        u.setPasswordHash(passwordEncoder.encode(nueva));
-        usuarioRepository.save(u);
+        usuarioRepository.cambiarContrasena(u.getId(), passwordEncoder.encode(nueva));
         // Al cambiar la huella, las demás sesiones y las cookies de "recordarme" dejan de valer.
         new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
         return "redirect:/login?cambiada";

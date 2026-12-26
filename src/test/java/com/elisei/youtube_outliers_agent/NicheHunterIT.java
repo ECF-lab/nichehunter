@@ -60,7 +60,7 @@ class NicheHunterIT {
             String json;
             if (ruta.endsWith("/search")) {
                 if (FALLOS_BUSQUEDA.get() > 0) {
-                    codigo = 400;
+                    codigo = 503;
                     json = "{}";
                 } else {
                     json = "{\"items\":[{\"id\":{\"videoId\":\"vid00000001\"},\"snippet\":{\"channelId\":\"c1\","
@@ -378,6 +378,69 @@ class NicheHunterIT {
             assertTrue(estado.contains("TERMINADO") && estado.contains("vid00000001"), estado);
         }
         assertEquals(429, a.post("/api/outliers/intensiva", "nicho", "prueba").statusCode());
+    }
+
+    @Test
+    void sesionCreadaEnUnaPaginaLegalTambienSeCierra() {
+        Navegador a = usuario("a@prueba.test");
+        Navegador intruso = new Navegador();
+        assertEquals("/", intruso.entrar("a@prueba.test", CLAVE));
+        String recordada = intruso.cookies.get("remember-me");
+        intruso.cookies.clear();
+        intruso.cookies.put("remember-me", recordada);
+        intruso.get("/legal/terminos");
+        intruso.cookies.remove("remember-me");
+        a.post("/cuenta/contrasena", "actual", CLAVE, "nueva", "otra-clave-larga-2");
+        assertEquals(401, intruso.get("/api/auth/yo").statusCode());
+    }
+
+    @Test
+    void visitanteAnonimoNoCreaSesion() {
+        Navegador n = new Navegador();
+        n.get("/");
+        n.get("/cualquiera");
+        n.get("/login");
+        assertFalse(n.cookies.containsKey("JSESSIONID"));
+    }
+
+    @Test
+    void fechasImposiblesYCuerposEnormesSeRechazan() {
+        Navegador a = usuario("a@prueba.test");
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x", "videoDesde", "+10000-01-01").statusCode());
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x", "canalDesde", "1900-01-01").statusCode());
+        assertEquals(413, a.json("/api/outliers/historial/borrar", "[" + "1,".repeat(60_000) + "1]").statusCode());
+        assertEquals(200, a.json("/api/outliers/historial/borrar", "[1,2]").statusCode());
+    }
+
+    @Test
+    void elDuenoEntraAunqueAtaquenSuEmail() {
+        usuario("a@prueba.test");
+        Navegador dueno = new Navegador();
+        assertEquals("/", dueno.entrar("a@prueba.test", CLAVE));
+        for (int ip = 0; ip < 11; ip++) {
+            Navegador malo = new Navegador();
+            for (int i = 0; i < 5; i++) malo.entrar("a@prueba.test", "mala");
+        }
+        assertEquals("/login?bloqueado", new Navegador().entrar("a@prueba.test", CLAVE));
+        assertEquals("/", dueno.entrar("a@prueba.test", CLAVE));
+    }
+
+    @Test
+    void demasiadasPeticionesPorMinutoSeFrenan() {
+        Navegador n = new Navegador();
+        int ultimo = 0;
+        for (int i = 0; i < 301; i++) ultimo = n.get("/login").statusCode();
+        assertEquals(429, ultimo);
+    }
+
+    @Test
+    void inyeccionSqlNoEntraNiRompeNada() {
+        Navegador a = usuario("a@prueba.test");
+        String ataque = "x@x.test\u0027 OR \u00271\u0027=\u00271";
+        assertEquals("/login?error", new Navegador().entrar(ataque, "\u0027 OR 1=1--"));
+        assertEquals(200, a.post("/api/outliers/buscar", "nicho", "\u0027; DROP TABLE usuarios;--").statusCode());
+        assertEquals(200, a.get("/api/auth/yo").statusCode());
+        assertEquals("/", new Navegador().entrar("a@prueba.test", CLAVE));
     }
 
     @Test

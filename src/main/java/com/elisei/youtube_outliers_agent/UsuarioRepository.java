@@ -14,6 +14,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     Optional<Usuario> findByEmail(String email);
     boolean existsByEmail(String email);
 
+    /** Cambia solo la contraseña, sin reescribir puntos ni accesos con datos antiguos. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Usuario u set u.passwordHash = :huella where u.id = :id")
+    int cambiarContrasena(@Param("id") Long id, @Param("huella") String huella);
+
     // Cada cambio va en una sola orden SQL: así dos peticiones a la vez no pueden gastar lo mismo.
 
     /** Resta puntos solo si hay saldo. Devuelve 1 si pudo, 0 si no. */

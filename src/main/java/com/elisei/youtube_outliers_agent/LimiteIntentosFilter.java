@@ -1,20 +1,32 @@
 package com.elisei.youtube_outliers_agent;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Limita los intentos de inicio de sesión y de registro.
+ * Límites de abuso: intentos de acceso, ritmo de peticiones y tamaño de lo que se envía.
  * Los contadores viven en memoria: se reinician al reiniciar el servidor.
  * No es un @Component a propósito: solo lo usa la cadena de Spring Security.
  */
@@ -22,25 +34,44 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(LimiteIntentosFilter.class);
 
+    private static final Duration VENTANA_GENERAL = Duration.ofMinutes(1);
     private static final Duration VENTANA_LOGIN = Duration.ofMinutes(15);
+    // Con IP y email el castigo llega a años; con solo la IP, a un día (muchas personas comparten IP).
+    private final BloqueoProgresivo porCuenta = new BloqueoProgresivo(5, Duration.ofDays(5 * 365));
+    private final BloqueoProgresivo porIp = new BloqueoProgresivo(20, Duration.ofDays(1));
     private static final Duration VENTANA_LARGA = Duration.ofHours(1);
-    private static final int MAX_LOGIN_IP_Y_EMAIL = 5;
-    private static final int MAX_LOGIN_IP = 20;
+    private static final int MAX_PETICIONES_MINUTO = 300;
     private static final int MAX_LOGIN_EMAIL = 50;
     private static final int MAX_REGISTRO_IP = 10;
-
     private static final int MAX_CANJE_IP = 10;
     private static final int MAX_CUENTA_IP = 10;
+    private static final int MAX_CONTADORES = 50_000;
+    private static final int MAX_CUERPO = 100_000;
 
     private record Contador(long caduca, int intentos) {}
 
     private final Map<String, Contador> contadores = new ConcurrentHashMap<>();
+    private volatile long ultimaPurga;
+
+    /** Parejas IP y email que ya entraron bien: a ellas no les afecta el tope por email. */
+    private final Set<String> conocidos = Collections.newSetFromMap(Collections.synchronizedMap(
+            new LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) {
+                    return size() > 10_000;
+                }
+            }));
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        String ruta = request.getServletPath();
+        if (!ruta.startsWith("/images/") && !"/favicon.ico".equals(ruta)
+                && !permitir("general:" + ip(request), MAX_PETICIONES_MINUTO, VENTANA_GENERAL)) {
+            response.setStatus(429);
+            return;
+        }
         if ("POST".equals(request.getMethod())) {
-            String ruta = request.getServletPath();
             if ("/login".equals(ruta) && !permitirLogin(request)) {
                 bloquear(request, response, "/login");
                 return;
@@ -61,33 +92,74 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
                 return;
             }
         }
+        // Los formularios ya los limita Tomcat; el resto de cuerpos (JSON) se limita aquí.
+        String tipo = request.getContentType();
+        if (ruta.startsWith("/api/") && tipo != null && !tipo.startsWith("application/x-www-form-urlencoded")) {
+            byte[] cuerpo = request.getInputStream().readNBytes(MAX_CUERPO + 1);
+            if (cuerpo.length > MAX_CUERPO) {
+                response.setStatus(413);
+                return;
+            }
+            chain.doFilter(conCuerpo(request, cuerpo), response);
+            return;
+        }
         chain.doFilter(request, response);
+    }
+
+    private static HttpServletRequest conCuerpo(HttpServletRequest request, byte[] cuerpo) {
+        return new HttpServletRequestWrapper(request) {
+            private final ByteArrayInputStream datos = new ByteArrayInputStream(cuerpo);
+            private final ServletInputStream entrada = new ServletInputStream() {
+                @Override public int read() { return datos.read(); }
+                @Override public int read(byte[] b, int off, int len) { return datos.read(b, off, len); }
+                @Override public boolean isFinished() { return datos.available() == 0; }
+                @Override public boolean isReady() { return true; }
+                @Override public void setReadListener(ReadListener l) { throw new UnsupportedOperationException(); }
+            };
+
+            @Override public ServletInputStream getInputStream() { return entrada; }
+
+            @Override public BufferedReader getReader() {
+                return new BufferedReader(new InputStreamReader(entrada, StandardCharsets.UTF_8));
+            }
+        };
     }
 
     /**
      * Cada intento se apunta antes de comprobar la contraseña, para que muchas peticiones
-     * a la vez no se cuelen. Si el inicio de sesión sale bien, se descuenta en loginCorrecto.
+     * a la vez no se cuelen. Primero el tope por IP: una IP bloqueada no crea más contadores.
      */
     private boolean permitirLogin(HttpServletRequest request) {
         String ip = ip(request);
         String email = email(request);
-        return permitir("login:" + ip + "|" + email, MAX_LOGIN_IP_Y_EMAIL, VENTANA_LOGIN)
-                && permitir("login-ip:" + ip, MAX_LOGIN_IP, VENTANA_LOGIN)
-                && permitir("login-email:" + email, MAX_LOGIN_EMAIL, VENTANA_LARGA);
+        long ahora = System.currentTimeMillis();
+        if (!porIp.permitir(ip, ahora)) return false;
+        if (!porCuenta.permitir(ip + "|" + email, ahora)) {
+            porIp.devolver(ip);
+            return false;
+        }
+        // Así nadie puede dejar fuera al dueño fallando aposta con su email.
+        return conocidos.contains(ip + "|" + email)
+                || permitir("login-email:" + email, MAX_LOGIN_EMAIL, VENTANA_LARGA);
     }
 
     public void loginCorrecto(HttpServletRequest request) {
         String ip = ip(request);
         String email = email(request);
-        contadores.remove("login:" + ip + "|" + email);
-        descontar("login-ip:" + ip);
+        conocidos.add(ip + "|" + email);
+        porCuenta.olvidar(ip + "|" + email);
+        porIp.devolver(ip);
         descontar("login-email:" + email);
     }
 
     private boolean permitir(String clave, int maximo, Duration ventana) {
         long ahora = System.currentTimeMillis();
-        if (contadores.size() > 10_000) {
-            contadores.values().removeIf(c -> c.caduca() < ahora);
+        if (contadores.size() >= MAX_CONTADORES && !contadores.containsKey(clave)) {
+            if (ahora - ultimaPurga > 10_000) {
+                ultimaPurga = ahora;
+                contadores.values().removeIf(c -> c.caduca() < ahora);
+            }
+            if (contadores.size() >= MAX_CONTADORES) return false;
         }
         Contador nuevo = contadores.compute(clave, (k, c) ->
                 c == null || c.caduca() < ahora
@@ -106,9 +178,18 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     }
 
     /** En Railway la IP real llega en X-Real-IP (la pone su proxy). En local no existe esa cabecera. */
-    private static String ip(HttpServletRequest request) {
+    static String ip(HttpServletRequest request) {
         String real = request.getHeader("X-Real-IP");
-        return real != null && !real.isBlank() && real.length() <= 45 ? real.trim() : request.getRemoteAddr();
+        String ip = real != null && real.trim().matches("[0-9a-fA-F:.]{2,45}") ? real.trim() : request.getRemoteAddr();
+        // En IPv6 una sola persona tiene millones de direcciones: se cuenta el bloque /64.
+        if (ip.indexOf(':') >= 0) {
+            try {
+                return HexFormat.of().formatHex(InetAddress.getByName(ip).getAddress(), 0, 8);
+            } catch (Exception e) {
+                return ip;
+            }
+        }
+        return ip;
     }
 
     private static String email(HttpServletRequest request) {
