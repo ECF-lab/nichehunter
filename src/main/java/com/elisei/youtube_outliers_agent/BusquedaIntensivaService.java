@@ -100,13 +100,33 @@ public class BusquedaIntensivaService {
     }
 
     /** Arranca una búsqueda intensiva y devuelve su id. Si el usuario ya tiene una en curso, devuelve esa. */
-    public String iniciar(FiltrosBusqueda filtros, Long usuarioId, boolean ingles) {
+    private static final int MAX_EN_COLA = 10;
+    private static final int MAX_INICIOS_HORA = 5;
+    private final Map<Long, java.util.Deque<Instant>> inicios = new java.util.HashMap<>();
+
+    /** Lanza IllegalStateException con el motivo si no se puede empezar otra. */
+    public synchronized String iniciar(FiltrosBusqueda filtros, Long usuarioId, boolean ingles) {
         limpiarAntiguos();
         for (Map.Entry<String, Trabajo> e : trabajos.entrySet()) {
             if (e.getValue().usuarioId.equals(usuarioId) && e.getValue().enCurso()) {
                 return e.getKey();
             }
         }
+        // Sin puntos no se llama a la IA.
+        if (puntosService.puntosActuales(usuarioId) <= 0) {
+            throw new IllegalStateException("No te quedan puntos hoy.");
+        }
+        if (trabajos.values().stream().filter(Trabajo::enCurso).count() >= MAX_EN_COLA) {
+            throw new IllegalStateException("Hay demasiadas búsquedas intensivas en marcha. Prueba en unos minutos.");
+        }
+        java.util.Deque<Instant> mios = inicios.computeIfAbsent(usuarioId, k -> new java.util.ArrayDeque<>());
+        Instant haceUnaHora = Instant.now().minusSeconds(3600);
+        while (!mios.isEmpty() && mios.peekFirst().isBefore(haceUnaHora)) mios.pollFirst();
+        if (mios.size() >= MAX_INICIOS_HORA) {
+            throw new IllegalStateException("Máximo " + MAX_INICIOS_HORA + " búsquedas intensivas por hora.");
+        }
+        mios.addLast(Instant.now());
+
         String id = java.util.UUID.randomUUID().toString();
         Trabajo t = new Trabajo(usuarioId);
         trabajos.put(id, t);
@@ -115,6 +135,11 @@ public class BusquedaIntensivaService {
     }
 
     /** Id de la búsqueda intensiva más reciente del usuario (en curso o terminada), o null si no hay ninguna guardada. */
+    /** Olvida los trabajos de una cuenta que se borra. */
+    public void olvidar(Long usuarioId) {
+        trabajos.values().removeIf(t -> t.usuarioId.equals(usuarioId));
+    }
+
     public String idUltima(Long usuarioId) {
         String mejor = null;
         Instant mejorFecha = null;
@@ -301,7 +326,7 @@ public class BusquedaIntensivaService {
 
     private static String mensajeAmigable(Exception e) {
         if (e instanceof IllegalStateException) return e.getMessage();
-        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return m.length() > 300 ? m.substring(0, 300) : m;
+        // El detalle queda en el registro del servidor, no se le enseña al usuario.
+        return "No se pudo completar la búsqueda. Prueba de nuevo en unos minutos.";
     }
 }

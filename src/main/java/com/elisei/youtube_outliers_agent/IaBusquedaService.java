@@ -45,8 +45,8 @@ public class IaBusquedaService {
     @Value("${gemini.model.reserva:gemini-flash-lite-latest}")
     private String modeloReserva;
 
-    public IaBusquedaService() {
-        this.restClient = RestClient.create("https://generativelanguage.googleapis.com");
+    public IaBusquedaService(@org.springframework.beans.factory.annotation.Value("${gemini.api.url}") String url) {
+        this.restClient = ClientesHttp.con(60).baseUrl(url).build();
     }
 
     public boolean configurada() {

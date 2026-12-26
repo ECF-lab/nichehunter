@@ -29,6 +29,9 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     private static final int MAX_LOGIN_EMAIL = 50;
     private static final int MAX_REGISTRO_IP = 10;
 
+    private static final int MAX_CANJE_IP = 10;
+    private static final int MAX_CUENTA_IP = 10;
+
     private record Contador(long caduca, int intentos) {}
 
     private final Map<String, Contador> contadores = new ConcurrentHashMap<>();
@@ -45,6 +48,16 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
             if ("/api/auth/registro".equals(ruta)
                     && !permitir("registro:" + ip(request), MAX_REGISTRO_IP, VENTANA_LARGA)) {
                 bloquear(request, response, "/registro");
+                return;
+            }
+            if ("/api/auth/canjear-codigo".equals(ruta)
+                    && !permitir("canje:" + ip(request), MAX_CANJE_IP, VENTANA_LARGA)) {
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"ok\":false,\"error\":\"Demasiados intentos. Espera una hora.\"}");
+                return;
+            }
+            if (ruta.startsWith("/cuenta/") && !permitir("cuenta:" + ip(request), MAX_CUENTA_IP, VENTANA_LOGIN)) {
+                bloquear(request, response, "/cuenta");
                 return;
             }
         }

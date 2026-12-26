@@ -32,7 +32,8 @@ public class AdminBootstrap implements ApplicationRunner {
             if (!"ADMIN".equalsIgnoreCase(u.getRol())) {
                 u.setRol("ADMIN");
                 usuarioRepository.save(u);
-                System.out.println("[ADMIN] Usuario " + email + " marcado como ADMIN automáticamente.");
+                org.slf4j.LoggerFactory.getLogger(AdminBootstrap.class)
+                        .info("Usuario {} marcado como ADMIN automáticamente", u.getId());
             }
         });
     }

@@ -21,7 +21,7 @@ public class UsuarioDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         Usuario usuario = usuarioRepository.findByEmail(email.toLowerCase())
-                .orElseThrow(() -> new UsernameNotFoundException("Email no encontrado: " + email));
+                .orElseThrow(() -> new UsernameNotFoundException("Email no encontrado"));
 
         return new User(
                 usuario.getEmail(),

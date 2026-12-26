@@ -1,0 +1,396 @@
+package com.elisei.youtube_outliers_agent;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Pruebas de extremo a extremo con servidores falsos de YouTube e IA.
+ * BORRA las tablas: solo se ejecuta contra una base de datos desechable (NICHE_TEST_DB=si).
+ */
+@EnabledIfEnvironmentVariable(named = "NICHE_TEST_DB", matches = "si")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "youtube.api.key=falsa", "gemini.api.key=falsa", "rememberme.key=clave-de-pruebas",
+        "admin.email=jefe@prueba.test", "puntos.diarios=35", "youtube.busquedas.dia=1000",
+        "logging.file.name=build/pruebas.log"})
+class NicheHunterIT {
+
+    private static final String CLAVE = "clave-de-prueba-1";
+    private static final HttpServer FALSO;
+    private static final AtomicInteger FALLOS_BUSQUEDA = new AtomicInteger();
+    private static final List<String> PETICIONES_IA = new CopyOnWriteArrayList<>();
+    private static final AtomicInteger IPS = new AtomicInteger();
+
+    static {
+        try {
+            FALSO = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        FALSO.createContext("/", x -> {
+            String ruta = x.getRequestURI().getPath();
+            int codigo = 200;
+            String json;
+            if (ruta.endsWith("/search")) {
+                if (FALLOS_BUSQUEDA.get() > 0) {
+                    codigo = 400;
+                    json = "{}";
+                } else {
+                    json = "{\"items\":[{\"id\":{\"videoId\":\"vid00000001\"},\"snippet\":{\"channelId\":\"c1\","
+                            + "\"title\":\"Uno &#39;dos&#39;\",\"channelTitle\":\"Canal\",\"publishedAt\":\"2026-01-01T00:00:00Z\"}}]}";
+                }
+            } else if (ruta.endsWith("/videos")) {
+                json = "{\"items\":[{\"id\":\"vid00000001\",\"statistics\":{\"viewCount\":\"90000\"},"
+                        + "\"contentDetails\":{\"duration\":\"PT5M\"},\"snippet\":{\"description\":\"d\"}}]}";
+            } else if (ruta.endsWith("/channels")) {
+                json = "{\"items\":[{\"id\":\"c1\",\"snippet\":{\"publishedAt\":\"2025-01-01T00:00:00Z\"},"
+                        + "\"statistics\":{\"subscriberCount\":\"100\"}}]}";
+            } else {
+                PETICIONES_IA.add(x.getRequestURI() + " clave-en-cabecera="
+                        + x.getRequestHeaders().containsKey("x-goog-api-key"));
+                json = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"0|SI|encaja\\nfrase nueva\"}]}}]}";
+            }
+            x.getRequestBody().readAllBytes();
+            byte[] b = json.getBytes(StandardCharsets.UTF_8);
+            x.getResponseHeaders().add("Content-Type", "application/json");
+            x.sendResponseHeaders(codigo, b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        FALSO.start();
+    }
+
+    @DynamicPropertySource
+    static void servidoresFalsos(DynamicPropertyRegistry r) {
+        String url = "http://127.0.0.1:" + FALSO.getAddress().getPort();
+        r.add("youtube.api.url", () -> url);
+        r.add("gemini.api.url", () -> url);
+        r.add("openai.api.url", () -> url);
+    }
+
+    @AfterAll
+    static void parar() {
+        FALSO.stop(0);
+    }
+
+    @Value("${local.server.port}")
+    int puerto;
+
+    @Autowired
+    JdbcTemplate bd;
+
+    @BeforeEach
+    void vaciar() {
+        bd.execute("truncate table usuarios, codigos_acceso, video_outliers restart identity cascade");
+        FALLOS_BUSQUEDA.set(0);
+        PETICIONES_IA.clear();
+    }
+
+    /** Un navegador mínimo: guarda cookies y manda el token CSRF. Cada uno tiene su propia IP. */
+    private class Navegador {
+        final HttpClient http = HttpClient.newHttpClient();
+        final Map<String, String> cookies = new LinkedHashMap<>();
+        final String ip = "10.9." + (IPS.incrementAndGet() / 250) + "." + (IPS.get() % 250);
+        final Map<String, String> extra = new LinkedHashMap<>();
+
+        HttpRequest peticion(String metodo, String ruta, String cuerpo, String tipo) {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                    .header("X-Real-IP", ip);
+            extra.forEach(b::header);
+            if (!cookies.isEmpty()) {
+                b.header("Cookie", String.join("; ", cookies.entrySet().stream()
+                        .map(e -> e.getKey() + "=" + e.getValue()).toList()));
+            }
+            if (!"GET".equals(metodo)) b.header("X-XSRF-TOKEN", cookies.getOrDefault("XSRF-TOKEN", ""));
+            if (cuerpo != null) b.header("Content-Type", tipo);
+            return b.method(metodo, cuerpo == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(cuerpo)).build();
+        }
+
+        HttpResponse<String> enviar(HttpRequest p) {
+            try {
+                HttpResponse<String> r = http.send(p, HttpResponse.BodyHandlers.ofString());
+                for (String c : r.headers().allValues("set-cookie")) {
+                    String[] par = c.split(";", 2)[0].split("=", 2);
+                    if (par.length < 2 || par[1].isEmpty()) cookies.remove(par[0]);
+                    else cookies.put(par[0], par[1]);
+                }
+                return r;
+            } catch (IOException | InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        HttpResponse<String> get(String ruta) {
+            return enviar(peticion("GET", ruta, null, null));
+        }
+
+        HttpResponse<String> post(String ruta, String... pares) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < pares.length; i += 2) {
+                if (i > 0) sb.append('&');
+                sb.append(pares[i]).append('=').append(URLEncoder.encode(pares[i + 1], StandardCharsets.UTF_8));
+            }
+            return enviar(peticion("POST", ruta, sb.toString(), "application/x-www-form-urlencoded"));
+        }
+
+        HttpResponse<String> json(String ruta, String cuerpo) {
+            return enviar(peticion("POST", ruta, cuerpo, "application/json"));
+        }
+
+        HttpResponse<String> registrar(String email, String password, String codigo) {
+            get("/login");
+            return post("/api/auth/registro", "email", email, "password", password, "codigo", codigo);
+        }
+
+        String entrar(String email, String password) {
+            get("/login");
+            return destino(post("/login", "email", email, "password", password));
+        }
+    }
+
+    private static String destino(HttpResponse<?> r) {
+        return r.headers().firstValue("location").map(l -> l.replaceFirst("^https?://[^/]+", "")).orElse("" + r.statusCode());
+    }
+
+    private void codigo(String c, int usos) {
+        bd.update("insert into codigos_acceso(codigo,duracion_dias,max_usos,usos_actuales,creado_en) values(?,7,?,0,now())", c, usos);
+    }
+
+    private Navegador usuario(String email) {
+        Navegador n = new Navegador();
+        String c = ("C" + n.ip).replace('.', '-');
+        codigo(c, 1);
+        assertEquals("/login?registrado", destino(n.registrar(email, CLAVE, c)));
+        assertEquals("/", n.entrar(email, CLAVE));
+        n.get("/");
+        return n;
+    }
+
+    private int entero(String sql) {
+        return bd.queryForObject(sql, Integer.class);
+    }
+
+    private static HttpResponse<String> buscar(Navegador n) {
+        return n.post("/api/outliers/buscar", "nicho", "prueba {x}");
+    }
+
+    @Test
+    void entrarBuscarHistorialYSalir() {
+        Navegador a = usuario("a@prueba.test");
+        HttpResponse<String> r = buscar(a);
+        assertEquals(200, r.statusCode(), r.body());
+        assertTrue(r.body().contains("vid00000001"), r.body());
+        assertTrue(a.get("/api/outliers/mis-busquedas").body().contains("vid00000001"));
+        assertFalse(usuario("b@prueba.test").get("/api/outliers/mis-busquedas").body().contains("vid00000001"));
+        assertEquals("/login?logout", destino(a.post("/logout")));
+        assertEquals(401, a.get("/api/auth/yo").statusCode());
+    }
+
+    @Test
+    void cabecerasDeSeguridad() {
+        Navegador a = usuario("a@prueba.test");
+        HttpResponse<String> r = a.get("/");
+        String csp = r.headers().firstValue("content-security-policy").orElse("");
+        assertTrue(csp.contains("script-src 'self' 'sha256-") && csp.contains("frame-ancestors 'none'"), csp);
+        assertEquals("strict-origin-when-cross-origin", r.headers().firstValue("referrer-policy").orElse(""));
+        // La política de contenido bloquea cualquier manejador escrito en el HTML.
+        assertFalse(java.util.regex.Pattern.compile("<[a-zA-Z][^<>]*\\son[a-z]+\\s*=").matcher(r.body()).find());
+        assertFalse(r.body().contains("via.placeholder"));
+        a.extra.put("X-Forwarded-Proto", "https");
+        assertTrue(a.get("/").headers().firstValue("strict-transport-security").isPresent());
+    }
+
+    @Test
+    void puntosNoSeGastanDosVecesYSeDevuelvenSiFallaYoutube() {
+        Navegador a = usuario("a@prueba.test");
+        bd.update("update usuarios set puntos_restantes=1, ultima_recarga_puntos=current_date");
+        List<HttpRequest> todas = IntStream.range(0, 20).mapToObj(i ->
+                a.peticion("POST", "/api/outliers/buscar", "nicho=x", "application/x-www-form-urlencoded")).toList();
+        List<String> cuerpos = todas.stream()
+                .map(p -> a.http.sendAsync(p, HttpResponse.BodyHandlers.ofString())).toList()
+                .stream().map(CompletableFuture::join).map(HttpResponse::body).toList();
+        assertEquals(1, cuerpos.stream().filter(c -> c.contains("vid00000001")).count());
+        assertEquals(0, entero("select puntos_restantes from usuarios"));
+
+        bd.update("update usuarios set puntos_restantes=5, ultima_recarga_puntos=current_date");
+        FALLOS_BUSQUEDA.set(1);
+        assertEquals(500, buscar(a).statusCode());
+        assertEquals(5, entero("select puntos_restantes from usuarios"));
+    }
+
+    @Test
+    void topeDiarioDeYoutube() {
+        YoutubeApiService y = new YoutubeApiService("k", "http://127.0.0.1:1", 2);
+        assertTrue(y.reservarBusqueda());
+        assertTrue(y.reservarBusqueda());
+        assertFalse(y.reservarBusqueda());
+        y.liberarBusqueda();
+        assertTrue(y.reservarBusqueda());
+    }
+
+    @Test
+    void unCodigoDeUnUsoCreaUnaSolaCuenta() {
+        codigo("CARRERA", 1);
+        List<Navegador> ns = IntStream.range(0, 12).mapToObj(i -> new Navegador()).toList();
+        ns.parallelStream().forEach(n -> n.registrar("c" + n.ip + "@prueba.test", CLAVE, "CARRERA"));
+        assertEquals(1, entero("select count(*) from usuarios"));
+        assertEquals(1, entero("select usos_actuales from codigos_acceso"));
+    }
+
+    @Test
+    void registroNoDelataEmailsNiAceptaElDelAdminNiContrasenasFlojas() {
+        usuario("a@prueba.test");
+        codigo("LIBRE", 9);
+        String repetido = new Navegador().registrar("a@prueba.test", CLAVE, "LIBRE").body();
+        String inventado = new Navegador().registrar("z@prueba.test", CLAVE, "NOEXISTE").body();
+        String admin = new Navegador().registrar("jefe@prueba.test", CLAVE, "LIBRE").body();
+        for (String cuerpo : List.of(repetido, inventado, admin)) {
+            assertTrue(cuerpo.contains("No se ha podido crear la cuenta"), cuerpo);
+        }
+        assertTrue(new Navegador().registrar("y@prueba.test", "password", "LIBRE").body().contains("demasiado com"));
+        assertTrue(new Navegador().registrar("y@prueba.test", "x".repeat(73), "LIBRE").body().contains("demasiado larga"));
+        assertEquals(1, entero("select count(*) from usuarios"));
+    }
+
+    @Test
+    void limiteDeIntentosEnLoginRegistroCanjeYCuenta() {
+        Navegador a = usuario("a@prueba.test");
+        Navegador malo = new Navegador();
+        List<String> ds = new ArrayList<>();
+        for (int i = 0; i < 6; i++) ds.add(malo.entrar("a@prueba.test", "mala"));
+        assertEquals("/login?error", ds.get(4));
+        assertEquals("/login?bloqueado", ds.get(5));
+
+        Navegador reg = new Navegador();
+        String ultimo = "";
+        for (int i = 0; i < 11; i++) ultimo = destino(reg.registrar("r@prueba.test", CLAVE, "NOEXISTE"));
+        assertEquals("/registro?bloqueado", ultimo);
+
+        String canje = "";
+        for (int i = 0; i < 11; i++) canje = a.post("/api/auth/canjear-codigo", "codigo", "NOEXISTE").body();
+        assertTrue(canje.contains("Demasiados intentos"), canje);
+
+        String cuenta = "";
+        for (int i = 0; i < 11; i++) cuenta = destino(a.post("/cuenta/eliminar", "password", "mala"));
+        assertEquals("/cuenta?bloqueado", cuenta);
+        assertEquals(1, entero("select count(*) from usuarios"));
+    }
+
+    @Test
+    void cambiarContrasenaCierraLasDemasSesiones() {
+        Navegador a = usuario("a@prueba.test");
+        Navegador otro = new Navegador();
+        assertEquals("/", otro.entrar("a@prueba.test", CLAVE));
+        assertEquals(200, otro.get("/api/auth/yo").statusCode());
+        assertTrue(a.post("/cuenta/contrasena", "actual", "mala", "nueva", "otra-clave-larga-2").body().contains("no es correcta"));
+        assertEquals("/login?cambiada", destino(a.post("/cuenta/contrasena", "actual", CLAVE, "nueva", "otra-clave-larga-2")));
+        assertEquals(401, otro.get("/api/auth/yo").statusCode());
+        assertEquals("/login?error", new Navegador().entrar("a@prueba.test", CLAVE));
+        assertEquals("/", new Navegador().entrar("a@prueba.test", "otra-clave-larga-2"));
+    }
+
+    @Test
+    void eliminarCuentaPideContrasenaYCierraTodo() {
+        Navegador a = usuario("a@prueba.test");
+        buscar(a);
+        Navegador otro = new Navegador();
+        assertEquals("/", otro.entrar("a@prueba.test", CLAVE));
+        assertEquals(200, a.get("/cuenta").statusCode());
+        assertTrue(a.post("/cuenta/eliminar", "password", "mala").body().contains("no es correcta"));
+        assertEquals("/login?logout", destino(a.post("/cuenta/eliminar", "password", CLAVE)));
+        assertEquals(0, entero("select count(*) from usuarios"));
+        assertEquals(0, entero("select count(*) from video_outliers"));
+        assertEquals(401, otro.get("/api/outliers/historial").statusCode());
+    }
+
+    @Test
+    void datosNoValidosSeRechazan() {
+        Navegador a = usuario("a@prueba.test");
+        int antes = entero("select puntos_restantes from usuarios");
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x".repeat(201)).statusCode());
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x", "vistasMinimas", "-1").statusCode());
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x", "tipo", "OTRO").statusCode());
+        assertEquals(400, a.post("/api/outliers/buscar", "nicho", "x", "pageToken", "a b").statusCode());
+        assertEquals(400, a.json("/api/outliers/analizar", "{\"videos\":[],\"proveedor\":\"GEMINI\",\"claveCliente\":\"k\"}").statusCode());
+        assertEquals(antes, entero("select puntos_restantes from usuarios"));
+    }
+
+    @Test
+    void analisisConIaMandaLaClaveEnCabecera() {
+        Navegador a = usuario("a@prueba.test");
+        String video = "{\"titulo\":\"t\",\"canal\":\"c\",\"vistas\":1,\"suscriptores\":1,\"ratio\":1,\"esShort\":false,"
+                + "\"videoUrl\":\"https://www.youtube.com/watch?v=vid00000001\","
+                + "\"thumbnailUrl\":\"https://img.youtube.com/vi/vid00000001/hqdefault.jpg\"}";
+        HttpResponse<String> r = a.json("/api/outliers/analizar",
+                "{\"videos\":[" + video + "],\"proveedor\":\"GEMINI\",\"claveCliente\":\"clave-usuario\"}");
+        assertEquals(200, r.statusCode(), r.body());
+        assertEquals(1, PETICIONES_IA.size());
+        assertFalse(PETICIONES_IA.get(0).contains("clave-usuario"));
+        assertTrue(PETICIONES_IA.get(0).endsWith("true"));
+    }
+
+    @Test
+    void intensivaTerminaYRespetaPuntosYFrecuencia() throws InterruptedException {
+        Navegador a = usuario("a@prueba.test");
+        bd.update("update usuarios set puntos_restantes=0, ultima_recarga_puntos=current_date");
+        HttpResponse<String> sin = a.post("/api/outliers/intensiva", "nicho", "prueba");
+        assertEquals(429, sin.statusCode(), sin.body());
+        assertTrue(PETICIONES_IA.isEmpty());
+
+        for (int vez = 0; vez < 5; vez++) {
+            bd.update("update usuarios set puntos_restantes=35");
+            HttpResponse<String> r = a.post("/api/outliers/intensiva", "nicho", "prueba");
+            assertEquals(200, r.statusCode(), r.body());
+            String id = r.body().split("\"")[3];
+            String estado = "";
+            for (int i = 0; i < 100 && !estado.contains("TERMINADO"); i++) {
+                Thread.sleep(100);
+                estado = a.get("/api/outliers/intensiva/" + id).body();
+            }
+            assertTrue(estado.contains("TERMINADO") && estado.contains("vid00000001"), estado);
+        }
+        assertEquals(429, a.post("/api/outliers/intensiva", "nicho", "prueba").statusCode());
+    }
+
+    @Test
+    void panelAdminPoneMaximosYCodigosLargos() {
+        Navegador a = usuario("a@prueba.test");
+        assertEquals(403, a.json("/api/admin/codigos", "{}").statusCode());
+        bd.update("update usuarios set rol='ADMIN'");
+        Navegador admin = new Navegador();
+        assertEquals("/", admin.entrar("a@prueba.test", CLAVE));
+        admin.get("/");
+        assertEquals(400, admin.json("/api/admin/codigos", "{\"duracionDias\":9999,\"maxUsos\":1}").statusCode());
+        assertEquals(400, admin.json("/api/admin/codigos", "{\"duracionDias\":7,\"maxUsos\":101}").statusCode());
+        HttpResponse<String> r = admin.json("/api/admin/codigos", "{\"duracionDias\":7,\"maxUsos\":1}");
+        assertTrue(r.body().matches("(?s).*\"REGALO-[A-Z2-9]{10}\".*"), r.body());
+    }
+}

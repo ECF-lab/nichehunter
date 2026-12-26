@@ -26,10 +26,13 @@ public class CodigoAccesoService {
     public CodigoAcceso crearCodigo(int duracionDias, int maxUsos, String notas) {
         if (duracionDias <= 0) throw new IllegalArgumentException("Duración debe ser > 0 días");
         if (maxUsos <= 0) throw new IllegalArgumentException("maxUsos debe ser > 0");
+        if (duracionDias > 365) throw new IllegalArgumentException("Duración máxima: 365 días");
+        if (maxUsos > 100) throw new IllegalArgumentException("Usos máximos: 100");
+        if (notas != null && notas.length() > 500) throw new IllegalArgumentException("Notas: máximo 500 caracteres");
 
         String codigo;
         do {
-            codigo = "REGALO-" + aleatorio(6);
+            codigo = "REGALO-" + aleatorio(10);
         } while (codigoRepository.findByCodigo(codigo).isPresent());
 
         CodigoAcceso c = new CodigoAcceso();

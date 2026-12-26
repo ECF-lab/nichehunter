@@ -45,7 +45,12 @@ public class AdminController {
         int duracion = body.get("duracionDias") instanceof Number n ? n.intValue() : 7;
         int maxUsos = body.get("maxUsos") instanceof Number n ? n.intValue() : 1;
         String notas = body.get("notas") instanceof String s ? s : null;
-        return codigoAccesoService.crearCodigo(duracion, maxUsos, notas);
+        try {
+            return codigoAccesoService.crearCodigo(duracion, maxUsos, notas);
+        } catch (IllegalArgumentException e) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     /** Elimina un código (no se podrá canjear más). */

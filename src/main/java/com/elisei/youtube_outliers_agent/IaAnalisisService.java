@@ -14,8 +14,15 @@ public class IaAnalisisService {
 
     private final RestClient restClient;
 
-    public IaAnalisisService() {
-        this.restClient = RestClient.create();
+    private final String urlGemini;
+    private final String urlOpenai;
+
+    public IaAnalisisService(@org.springframework.beans.factory.annotation.Value("${gemini.api.url}") String urlGemini,
+                             @org.springframework.beans.factory.annotation.Value("${openai.api.url}") String urlOpenai) {
+        this.urlGemini = urlGemini;
+        this.urlOpenai = urlOpenai;
+        // Analizar vídeos tarda bastante más que una búsqueda.
+        this.restClient = ClientesHttp.con(120).build();
     }
 
     public String analizar(List<OutlierResultado> videos, String proveedor, String claveCliente) {
@@ -72,7 +79,8 @@ public class IaAnalisisService {
 
         try {
             Map<?, ?> respuesta = restClient.post()
-                    .uri("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=" + claveCliente)
+                    .uri(urlGemini + "/v1beta/models/gemini-flash-latest:generateContent")
+                    .header("x-goog-api-key", claveCliente)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
@@ -108,7 +116,7 @@ public class IaAnalisisService {
 
         try {
             Map<?, ?> respuesta = restClient.post()
-                    .uri("https://api.openai.com/v1/chat/completions")
+                    .uri(urlOpenai + "/v1/chat/completions")
                     .header("Authorization", "Bearer " + claveCliente)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)

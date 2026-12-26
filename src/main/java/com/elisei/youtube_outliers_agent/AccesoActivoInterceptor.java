@@ -35,7 +35,10 @@ public class AccesoActivoInterceptor implements WebMvcConfigurer {
                     return true; // que lo bloquee Spring Security con 401
                 }
                 Usuario u = usuarioRepository.findByEmail(auth.getName()).orElse(null);
-                if (u == null) return true;
+                if (u == null) { // sesión de una cuenta que ya no existe
+                    response.setStatus(401);
+                    return false;
+                }
                 if (codigoAccesoService.tieneAccesoActivo(u)) return true;
 
                 response.setStatus(402); // Payment Required

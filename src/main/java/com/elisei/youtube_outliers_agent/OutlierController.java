@@ -41,8 +41,8 @@ public class OutlierController {
                 nicho, ratioMinimo, vistasMinimas, tipo,
                 subsMinimo, subsMaximo, canalDesde, canalHasta, videoDesde, videoHasta, idioma
         );
-        String token = (pageToken == null || pageToken.isBlank()) ? null : pageToken;
-        return outlierSearchService.buscarOutliers(filtros, token, false, usuarioActual.getId());
+        String token = Validaciones.pageToken(pageToken);
+        return outlierSearchService.buscarOutliers(Validaciones.filtros(filtros), token, false, usuarioActual.getId());
     }
 
     @GetMapping("/api/outliers/historial")

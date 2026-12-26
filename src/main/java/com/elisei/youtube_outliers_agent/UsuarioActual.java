@@ -29,6 +29,6 @@ public class UsuarioActual {
         }
         String email = auth.getName();
         return usuarioRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalStateException("Usuario autenticado " + email + " no está en la BD."));
+                .orElseThrow(() -> new IllegalStateException("El usuario de la sesión no está en la base de datos."));
     }
 }

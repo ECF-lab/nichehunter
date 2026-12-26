@@ -23,7 +23,7 @@ public class SegundoPlanoService {
     }
 
     public void borrarHistorial(List<Long> ids, Long usuarioId) {
-        for (VideoOutlier v : videoOutlierRepository.findAllById(ids)) {
+        for (VideoOutlier v : videoOutlierRepository.findAllById(ids.stream().limit(500).toList())) {
             if (!Objects.equals(v.getUsuarioId(), usuarioId)) continue; // de otro usuario, no se toca
             if (v.estaEnMisBusquedas()) {
                 v.setDeSegundoPlano(false);
@@ -41,7 +41,7 @@ public class SegundoPlanoService {
     }
 
     public void borrarMisBusquedas(List<Long> ids, Long usuarioId) {
-        for (VideoOutlier v : videoOutlierRepository.findAllById(ids)) {
+        for (VideoOutlier v : videoOutlierRepository.findAllById(ids.stream().limit(500).toList())) {
             if (!Objects.equals(v.getUsuarioId(), usuarioId)) continue;
             if (v.estaEnHistorial()) {
                 v.setGuardadoManual(false);
@@ -53,8 +53,7 @@ public class SegundoPlanoService {
     }
 
     private List<HistorialItem> listar(Long usuarioId, java.util.function.Predicate<VideoOutlier> filtro) {
-        return videoOutlierRepository.findAll().stream()
-                .filter(v -> Objects.equals(v.getUsuarioId(), usuarioId))
+        return videoOutlierRepository.findByUsuarioId(usuarioId).stream()
                 .filter(filtro)
                 .sorted(Comparator.comparing(VideoOutlier::getDetectedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))

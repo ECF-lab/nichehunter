@@ -392,7 +392,7 @@
         <label data-i18n="label_nicho">Nicho</label>
         <span class="ayuda" data-tooltip-es="Puedes escribir varias palabras relacionadas con tu nicho SEPARADAS POR COMAS. Ejemplo: reacciones, famosos, ShowSpeed, CR7, fútbol. Con la Búsqueda intensiva (IA), la IA las combina entre sí y también las busca por separado (por ejemplo, &quot;reaccionando a CR7&quot;), y después lee cada vídeo y se queda solo con los que encajan con tu nicho, aunque no usen esas palabras literalmente. Cuantas más palabras relacionadas pongas, más variedad y más foco. Con el botón normal Buscar outliers no se usa la IA: ahí la frase se busca tal cual en YouTube y las comas no se interpretan." data-tooltip-en="You can type several words related to your niche SEPARATED BY COMMAS. Example: reactions, celebrities, ShowSpeed, CR7, football. With Deep search (AI), the AI combines them with each other and also searches them separately (for example, &quot;reacting to CR7&quot;), then reads each video and keeps only those that fit your niche, even if they do not use those words literally. The more related words you add, the more variety and focus. The regular Search outliers button does not use AI: the phrase is searched as-is on YouTube and commas are not interpreted.">ⓘ</span>
     </div>
-    <input id="nicho" data-i18n-placeholder="placeholder_nicho" placeholder="ej: videos bíblicos, GTA 6..." maxlength="250" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+    <input id="nicho" data-i18n-placeholder="placeholder_nicho" placeholder="ej: videos bíblicos, GTA 6..." maxlength="250" autocomplete="new-password" data-lpignore="true" readonly data-editable>
     <div id="avisoComas" style="display:none; font-size:12px; color:#8a94ad; margin-top:6px;"></div>
 
     <div class="label-ayuda">
@@ -411,7 +411,7 @@
                 <label data-i18n="label_ratio_minimo">Ratio mín.</label>
                 <span class="ayuda" data-tooltip-es="Cuántas veces más vistas que suscriptores debe tener el vídeo para contar como outlier." data-tooltip-en="How many times more views than subscribers the video must have to count as an outlier.">ⓘ</span>
             </div>
-            <input id="ratioMinimo" type="number" value="20" min="1" max="100000" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+            <input id="ratioMinimo" type="number" value="20" min="1" max="100000" autocomplete="new-password" data-lpignore="true" readonly data-editable>
         </div>
     </div>
 
@@ -419,7 +419,7 @@
         <label data-i18n="label_vistas_minimas">Vistas mínimas</label>
         <span class="ayuda" data-tooltip-es="Descarta vídeos con menos vistas que este número, aunque cumplan el ratio." data-tooltip-en="Discard videos with fewer views than this number, even if they meet the ratio.">ⓘ</span>
     </div>
-    <input id="vistasMinimas" type="number" value="0" min="0" max="100000000000" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+    <input id="vistasMinimas" type="number" value="0" min="0" max="100000000000" autocomplete="new-password" data-lpignore="true" readonly data-editable>
 
     <div class="fila2">
         <div>
@@ -427,14 +427,14 @@
                 <label data-i18n="label_subs_minimo">Subs mín.</label>
                 <span class="ayuda" data-tooltip-es="Solo canales con al menos este número de suscriptores." data-tooltip-en="Only channels with at least this number of subscribers.">ⓘ</span>
             </div>
-            <input id="subsMinimo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+            <input id="subsMinimo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly data-editable>
         </div>
         <div>
             <div class="label-ayuda">
                 <label data-i18n="label_subs_maximo">Subs máx.</label>
                 <span class="ayuda" data-tooltip-es="Solo canales con como máximo este número de suscriptores." data-tooltip-en="Only channels with at most this number of subscribers.">ⓘ</span>
             </div>
-            <input id="subsMaximo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+            <input id="subsMaximo" type="number" min="0" max="10000000000" data-i18n-placeholder="placeholder_opcional" placeholder="opcional" autocomplete="new-password" data-lpignore="true" readonly data-editable>
         </div>
     </div>
 
@@ -444,14 +444,14 @@
                 <label data-i18n="label_canal_desde">Canal creado desde</label>
                 <span class="ayuda" data-tooltip-es="Solo canales creados a partir de esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only channels created from this date onward. You cannot pick a future date.">ⓘ</span>
             </div>
-            <input id="canalDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="canalDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+            <input id="canalDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly data-editable><input type="text" readonly class="fecha-visible" data-fecha-target="canalDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
         </div>
         <div>
             <div class="label-ayuda">
                 <label data-i18n="label_hasta">hasta</label>
                 <span class="ayuda" data-tooltip-es="Solo canales creados hasta esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only channels created up to this date. You cannot pick a future date.">ⓘ</span>
             </div>
-            <input id="canalHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="canalHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+            <input id="canalHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly data-editable><input type="text" readonly class="fecha-visible" data-fecha-target="canalHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
         </div>
     </div>
 
@@ -461,14 +461,14 @@
                 <label data-i18n="label_video_desde">Vídeo subido desde</label>
                 <span class="ayuda" data-tooltip-es="Solo vídeos subidos a partir de esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only videos uploaded from this date onward. You cannot pick a future date.">ⓘ</span>
             </div>
-            <input id="videoDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="videoDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+            <input id="videoDesde" type="hidden" autocomplete="new-password" data-lpignore="true" readonly data-editable><input type="text" readonly class="fecha-visible" data-fecha-target="videoDesde" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
         </div>
         <div>
             <div class="label-ayuda">
                 <label data-i18n="label_hasta">hasta</label>
                 <span class="ayuda" data-tooltip-es="Solo vídeos subidos hasta esta fecha. No puedes elegir una fecha futura." data-tooltip-en="Only videos uploaded up to this date. You cannot pick a future date.">ⓘ</span>
             </div>
-            <input id="videoHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')"><input type="text" readonly class="fecha-visible" data-fecha-target="videoHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
+            <input id="videoHasta" type="hidden" autocomplete="new-password" data-lpignore="true" readonly data-editable><input type="text" readonly class="fecha-visible" data-fecha-target="videoHasta" data-i18n-placeholder="placeholder_fecha" placeholder="dd/mm/aaaa" autocomplete="off">
         </div>
     </div>
 
@@ -476,7 +476,7 @@
         <label data-i18n="label_idioma_busqueda">Idioma</label>
         <span class="ayuda" data-tooltip-es="Sugiere a YouTube priorizar resultados en este idioma (código como es o en). No es 100% exacto." data-tooltip-en="Suggests YouTube prioritize results in this language (code like es or en). Not 100% accurate.">ⓘ</span>
     </div>
-    <input id="idioma" data-i18n-placeholder="placeholder_idioma" placeholder="ej: es, en (opcional)" maxlength="10" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
+    <input id="idioma" data-i18n-placeholder="placeholder_idioma" placeholder="ej: es, en (opcional)" maxlength="10" autocomplete="new-password" data-lpignore="true" readonly data-editable>
 
     <button class="btn-buscar" id="btnSubmit" data-i18n="btn_buscar_outliers">Buscar outliers</button>
     <button class="btn-buscar btn-morado" id="btnIntensiva" style="margin-top:10px" data-i18n="btn_intensiva">🧠 Búsqueda intensiva (IA)</button>
@@ -512,7 +512,7 @@
     <div class="pie-legal">
         <div class="atrib">
             <a href="https://www.youtube.com" target="_blank" rel="noopener" title="YouTube">
-                <img src="/images/developed-with-youtube.png" alt="Developed with YouTube" onerror="this.style.display='none'">
+                <img src="/images/developed-with-youtube.png" alt="Developed with YouTube" data-ocultar>
             </a>
             <span data-i18n="pie_datos_yt">Datos públicos obtenidos mediante los servicios de la API de YouTube.</span>
         </div>
@@ -521,7 +521,8 @@
              <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube ToS</a> ·
              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy</a></div>
         <div data-i18n="pie_no_afiliado">YouTube es una marca de Google LLC. NicheHunter no está afiliado a YouTube.</div>
-        <button type="button" id="btnEliminarCuenta" data-i18n="btn_eliminar_cuenta">Eliminar mi cuenta y mis datos</button>
+        <a id="btnEliminarCuenta" href="/cuenta" data-i18n="btn_eliminar_cuenta">Eliminar mi cuenta y mis datos</a>
+        <div><a href="/cuenta">Cambiar contraseña / Change password</a></div>
     </div>
 
     <div class="overlay-panel" id="overlayHistorial">
@@ -927,6 +928,26 @@
     function escaparHtml(x) {
         return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+    // YouTube manda títulos con entidades (&#39;): se decodifican sin ejecutar nada y luego se escapan.
+    function textoYT(x) {
+        const entidades = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+        return escaparHtml(String(x == null ? '' : x).replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|amp|lt|gt|quot|apos);/gi, (todo, e) => {
+            if (e[0] !== '#') return entidades[e.toLowerCase()];
+            const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+            return n <= 0x10FFFF ? String.fromCodePoint(n) : todo;
+        }));
+    }
+    // Los campos empiezan bloqueados para que el navegador no los autorrellene; se abren al pulsarlos.
+    document.addEventListener('focusin', e => {
+        if (e.target.dataset && e.target.dataset.editable !== undefined) e.target.removeAttribute('readonly');
+    });
+    // Imágenes que no cargan (sin atributos onerror, que la política de contenido no permite).
+    document.addEventListener('error', e => {
+        const el = e.target;
+        if (el.tagName !== 'IMG') return;
+        if (el.dataset.ocultar !== undefined) el.style.display = 'none';
+        else if (!el.dataset.sinImagen) { el.dataset.sinImagen = '1'; el.src = '/images/sin-imagen.svg'; }
+    }, true);
     let resumenAcum = null;   // cuántos vídeos se revisaron y qué filtro descartó cada uno (acumulado entre "Buscar" y "Volver a buscar")
     let seleccionActual = [];
     let modoSeleccionResultados = false;
@@ -935,19 +956,6 @@
 
     function val(id) { return document.getElementById(id).value; }
 
-    (function(){
-      const b = document.getElementById('btnEliminarCuenta');
-      if (!b) return;
-      b.addEventListener('click', async () => {
-        if (!confirm(t('confirmar_eliminar'))) return;
-        try {
-          const r = await fetch('/api/cuenta/eliminar', { method: 'POST', credentials: 'same-origin' });
-          if (r.ok) { window.location.href = '/login?logout'; return; }
-          const j = await r.json().catch(() => ({}));
-          alert(j.error || 'Error');
-        } catch (e) { alert('Error de red / Network error'); }
-      });
-    })();
 
     function claseRatio(ratio) {
         if (ratio >= 100) return 'r-rojo';
@@ -960,13 +968,13 @@
       <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <img src="${o.thumbnailUrl}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
-          <div class="titulo">${escaparHtml(o.titulo)}</div>
-          <div class="canal">${escaparHtml(o.canal)}</div>
+          <div class="titulo">${textoYT(o.titulo)}</div>
+          <div class="canal">${textoYT(o.canal)}</div>
           <div class="stats">
             <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
             <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
@@ -983,13 +991,13 @@
       <div class="tarjeta tarjeta-historial" data-id="${o.id}" data-url="${o.videoUrl}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <img src="${o.thumbnailUrl}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
-          <div class="titulo">${o.titulo}</div>
-          <div class="canal">${o.canal}</div>
+          <div class="titulo">${textoYT(o.titulo)}</div>
+          <div class="canal">${textoYT(o.canal)}</div>
           <div class="stats">
             <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
             <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
@@ -1005,13 +1013,13 @@
       <div class="tarjeta tarjeta-historial" data-id="${o.id}">
         <div class="thumb-wrap">
           <div class="marca-seleccion">✓</div>
-          <img src="${o.thumbnailUrl}" loading="lazy" onerror="this.src='https://via.placeholder.com/320x180/111827/334155?text=Sin+imagen'">
+          <img src="${o.thumbnailUrl}" loading="lazy">
           <div class="badge-tipo">${o.esShort ? t('tipo_short') : t('tipo_video')}</div>
           <div class="badge-ratio ${claseRatio(o.ratio)}" title="${t('tip_ratio')}">${o.ratio.toFixed(1)}x</div>
         </div>
         <div class="contenido">
-          <div class="titulo">${o.titulo}</div>
-          <div class="canal">${o.canal}</div>
+          <div class="titulo">${textoYT(o.titulo)}</div>
+          <div class="canal">${textoYT(o.canal)}</div>
           <div class="stats">
             <div>${t('label_vistas')}<b>${o.vistas.toLocaleString()}</b></div>
             <div>${t('label_subs')}<b>${o.suscriptores.toLocaleString()}</b></div>
@@ -1453,6 +1461,7 @@
     document.getElementById('btnEnviarAnalisis').addEventListener('click', () => {
         if (seleccionIaIds.size === 0) { alert(t('alert_selecciona_un_video')); return; }
         seleccionActual = datosActuales.filter(o => seleccionIaIds.has(o.id));
+        if (seleccionActual.length > 10) { alert(idiomaUI === 'en' ? 'Pick at most 10 videos.' : 'Elige 10 vídeos como máximo.'); return; }
         const proveedor = document.getElementById('proveedorIA').value;
         const clave = document.getElementById('claveIA').value.trim();
         if (!clave) { alert(t('alert_pega_clave')); return; }
@@ -1885,8 +1894,8 @@
     msg.innerHTML = '';
     if (!codigo) { msg.innerHTML = '<div class="msg-err">Escribe un código.</div>'; return; }
     try {
-      const resp = await fetch('/api/auth/canjear-codigo?codigo=' + encodeURIComponent(codigo), {
-        method: 'POST', credentials: 'same-origin'
+      const resp = await fetch('/api/auth/canjear-codigo', {
+        method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ codigo })
       });
       const data = await resp.json();
       if (data.ok) {

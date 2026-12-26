@@ -11,6 +11,12 @@ public class AuthController {
     private static final String REGISTRO_FALLIDO =
             "No se ha podido crear la cuenta. Revisa el código de invitación; si ya tienes cuenta, inicia sesión.";
 
+    @org.springframework.beans.factory.annotation.Value("${admin.email:}")
+    private String emailAdmin;
+
+    @org.springframework.beans.factory.annotation.Value("${admin.permitir-registro:false}")
+    private boolean permitirRegistroAdmin;
+
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final UsuarioActual usuarioActual;
@@ -69,8 +75,9 @@ public class AuthController {
             model.addAttribute("error", "Email no válido.");
             return "registro";
         }
-        if (password == null || password.length() < 8) {
-            model.addAttribute("error", "La contraseña debe tener al menos 8 caracteres.");
+        String errorContrasena = Validaciones.errorContrasena(password);
+        if (errorContrasena != null) {
+            model.addAttribute("error", errorContrasena);
             return "registro";
         }
         // Beta cerrada: solo se puede crear cuenta con un código de invitación válido.
@@ -81,7 +88,9 @@ public class AuthController {
         CodigoAcceso codigoValido = codigoAccesoService.buscarCanjeable(codigo);
         // El email se mira después del código y con el mismo mensaje: así no se puede
         // averiguar quién tiene cuenta probando direcciones.
-        if (codigoValido == null || usuarioRepository.existsByEmail(emailLimpio)) {
+        // El email del administrador está reservado: registrarlo daría permisos de admin al reiniciar.
+        boolean reservado = !permitirRegistroAdmin && emailLimpio.equalsIgnoreCase(emailAdmin.trim());
+        if (codigoValido == null || reservado || usuarioRepository.existsByEmail(emailLimpio)) {
             model.addAttribute("error", REGISTRO_FALLIDO);
             return "registro";
         }

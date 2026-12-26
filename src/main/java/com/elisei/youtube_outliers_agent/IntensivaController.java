@@ -45,8 +45,13 @@ public class IntensivaController {
                 nicho, ratioMinimo, vistasMinimas, tipo,
                 subsMinimo, subsMaximo, canalDesde, canalHasta, videoDesde, videoHasta, idioma
         );
-        String id = busquedaIntensivaService.iniciar(filtros, usuarioActual.getId(), "en".equalsIgnoreCase(lang));
-        return ResponseEntity.ok(Map.of("id", id));
+        FiltrosBusqueda limpios = Validaciones.filtros(filtros);
+        try {
+            String id = busquedaIntensivaService.iniciar(limpios, usuarioActual.getId(), "en".equalsIgnoreCase(lang));
+            return ResponseEntity.ok(Map.of("id", id));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(429).body(Map.of("error", e.getMessage()));
+        }
     }
 
     /** Para recuperar la búsqueda intensiva al recargar la página: devuelve el id de la última del usuario, o 204 si no hay. */

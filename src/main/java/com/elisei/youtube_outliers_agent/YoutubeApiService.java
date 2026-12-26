@@ -14,9 +14,35 @@ public class YoutubeApiService {
     private final RestClient restClient;
     private final String apiKey;
 
-    public YoutubeApiService(@Value("${youtube.api.key}") String apiKey) {
+    /** Búsquedas al día entre todos los usuarios. La cuota gratuita de Google ronda las 100. */
+    private final int topeDiario;
+    private java.time.LocalDate diaCupo;
+    private int usadasHoy;
+
+    public YoutubeApiService(@Value("${youtube.api.key}") String apiKey,
+                             @Value("${youtube.api.url}") String url,
+                             @Value("${youtube.busquedas.dia}") int topeDiario) {
         this.apiKey = apiKey;
-        this.restClient = RestClient.create("https://www.googleapis.com/youtube/v3");
+        this.topeDiario = topeDiario;
+        this.restClient = ClientesHttp.con(20).baseUrl(url).build();
+    }
+
+    /** Aparta una búsqueda del cupo del día. false = ya no quedan. Se reinicia al reiniciar el servidor. */
+    public synchronized boolean reservarBusqueda() {
+        // La cuota de Google se renueva a medianoche de California.
+        java.time.LocalDate hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        if (!hoy.equals(diaCupo)) {
+            diaCupo = hoy;
+            usadasHoy = 0;
+        }
+        if (usadasHoy >= topeDiario) return false;
+        usadasHoy++;
+        return true;
+    }
+
+    /** Devuelve al cupo una búsqueda que al final no se hizo. */
+    public synchronized void liberarBusqueda() {
+        if (usadasHoy > 0) usadasHoy--;
     }
 
     /**

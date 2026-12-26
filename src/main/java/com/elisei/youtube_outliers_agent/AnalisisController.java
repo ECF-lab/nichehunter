@@ -15,6 +15,7 @@ public class AnalisisController {
 
     @PostMapping("/api/outliers/analizar")
     public AnalisisRespuesta analizar(@RequestBody AnalisisSolicitud solicitud) {
+        Validaciones.analisis(solicitud);
         String informe = iaAnalisisService.analizar(solicitud.videos(), solicitud.proveedor(), solicitud.claveCliente());
         return new AnalisisRespuesta(informe);
     }

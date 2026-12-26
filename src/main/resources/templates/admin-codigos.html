@@ -69,6 +69,7 @@
 </div>
 
 <script>
+  const escapar = x => String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Protección CSRF: el token de la cookie XSRF-TOKEN se devuelve en una cabecera.
 function cabeceraCsrf() {
   const cookie = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
@@ -87,7 +88,7 @@ async function cargar() {
         <td><span class="codigo">${c.codigo}</span><button class="copiar" data-copiar="${c.codigo}">Copiar</button></td>
         <td>${c.duracionDias} d</td>
         <td>${c.usosActuales} / ${c.maxUsos}</td>
-        <td>${c.notas || '—'}</td>
+        <td>${escapar(c.notas || '—')}</td>
         <td>${c.creadoEn ? c.creadoEn.replace('T', ' ').substring(0,16) : ''}</td>
         <td><button class="borrar" data-borrar="${c.id}">Eliminar</button></td>
       </tr>

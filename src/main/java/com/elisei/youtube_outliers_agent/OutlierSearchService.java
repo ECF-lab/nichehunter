@@ -87,7 +87,13 @@ public class OutlierSearchService {
         int porFechaCanal = 0, porFechaVideo = 0, porTipo = 0, porRatio = 0;
         while (paginasRevisadas < maxPaginas) {
             // Cada página = 1 llamada a search.list = 1 punto.
+            if (!youtubeApiService.reservarBusqueda()) {
+                cuotaAgotada = true;
+                log.warn("[BUSQUEDA usuario={}] parada: tope diario de búsquedas de la aplicación", usuarioId);
+                break;
+            }
             if (!puntosService.consumir(usuarioId, 1)) {
+                youtubeApiService.liberarBusqueda();
                 sinPuntos = true;
                 log.warn("[BUSQUEDA usuario={} segundoPlano={}] parada: sin puntos", usuarioId, desdeSegundoPlano);
                 break;
@@ -95,15 +101,15 @@ public class OutlierSearchService {
             YoutubeSearchResponse searchResponse;
             try {
                 searchResponse = pedirPagina(filtros, pageToken, publishedAfter, publishedBefore, orden, soloCortos);
-            } catch (HttpClientErrorException e) {
-                if (esCuotaAgotada(e)) {
-                    // Google no atendió la llamada: no se gasta el punto del usuario.
-                    puntosService.devolver(usuarioId, 1);
+            } catch (org.springframework.web.client.RestClientException ex) {
+                // Google no atendió la llamada: no se gasta el punto del usuario.
+                puntosService.devolver(usuarioId, 1);
+                if (ex instanceof HttpClientErrorException e && esCuotaAgotada(e)) {
                     cuotaAgotada = true;
                     log.warn("[BUSQUEDA usuario={} segundoPlano={}] parada: cuota diaria de YouTube agotada", usuarioId, desdeSegundoPlano);
                     break;
                 }
-                throw e;
+                throw ex;
             }
             paginasRevisadas++;
 
