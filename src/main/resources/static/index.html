@@ -119,16 +119,6 @@
         }
         .toggle-tipo button.activo { background: #22d3ee; color: #0b1120; font-weight: 700; border-color: #22d3ee; }
 
-        .modo-fila { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-        .modo { display: flex; gap: 8px; flex: 1; }
-        .modo button { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
-        .modo .on { background: #4f46e5; color: #fff; }
-        .modo .off { background: #1e293b; color: #64748b; }
-
-        .panel-segundo-plano { background: #0b1120; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 10px; }
-        .panel-segundo-plano .btn-buscar { margin-top: 10px; }
-
-        .cal-widget { background: #0b1120; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; margin-top: 4px; }
         .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
         .cal-titulo { font-size: 13px; font-weight: 700; color: #e2e8f0; }
         .cal-nav-btn {
@@ -149,22 +139,6 @@
         .cal-deshabilitado { color: #334155; cursor: not-allowed; }
         .cal-hoy { box-shadow: inset 0 0 0 1px #22d3ee; }
         .cal-inicio, .cal-fin { background: #22d3ee; color: #0b1120; font-weight: 800; }
-        .cal-en-rango { background: rgba(34,211,238,0.18); color: #e2e8f0; }
-        .cal-texto-rango { margin-top: 10px; font-size: 12px; color: #94a3b8; text-align: center; }
-
-        .error-franja {
-            display: none; margin-top: 10px; padding: 9px 11px; font-size: 12px; color: #f87171;
-            background: rgba(248,113,113,0.1); border: 1px solid #f87171; border-radius: 8px;
-        }
-        @keyframes sacudir {
-            0%, 100% { transform: translateX(0); }
-            20% { transform: translateX(-5px); }
-            40% { transform: translateX(5px); }
-            60% { transform: translateX(-5px); }
-            80% { transform: translateX(5px); }
-        }
-        .error-sacudir { animation: sacudir 0.4s ease; }
-
         button { transition: transform 0.15s, box-shadow 0.15s, background 0.15s, border-color 0.15s, color 0.15s; }
         button:hover:not(:disabled) { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(34,211,238,0.35); }
 
@@ -317,6 +291,17 @@
   (function(){
     const original = window.fetch;
     window.fetch = async function(input, init){
+      // Protección CSRF: añade el token de la cookie a toda petición propia que modifica algo.
+      const metodo = ((init && init.method) || 'GET').toUpperCase();
+      const destino = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (destino.origin === location.origin && metodo !== 'GET' && metodo !== 'HEAD') {
+        const cookie = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
+        if (cookie) {
+          const cabeceras = new Headers(init.headers || {});
+          cabeceras.set('X-XSRF-TOKEN', decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)));
+          init = Object.assign({}, init, { headers: cabeceras });
+        }
+      }
       const resp = await original(input, init);
       try {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
@@ -336,10 +321,24 @@
 
     <div class="barra-usuario-side">
         <span class="email" id="emailUsuario" title=""></span>
-        <form method="post" action="/logout" style="margin:0;">
+        <form method="post" action="/logout" id="formCerrarSesion" style="margin:0;">
             <button type="submit" id="btnCerrarSesion" data-i18n="btn_cerrar_sesion">Cerrar sesión</button>
         </form>
     </div>
+    <script>
+      // El formulario no puede llevar el token por sí solo: se cierra sesión con fetch.
+      document.getElementById('formCerrarSesion').addEventListener('submit', async function(e){
+        e.preventDefault();
+        try {
+          const resp = await fetch('/logout', { method: 'POST', credentials: 'same-origin' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          location.assign('/login?logout');
+        } catch (err) {
+          // Si falla, se recarga para obtener un token nuevo y poder reintentar.
+          location.reload();
+        }
+      });
+    </script>
     <div class="caja-puntos" id="cajaPuntos">
         <span class="puntos-label" data-i18n="label_puntos">Puntos hoy</span>
         <span class="puntos-valor" id="puntosValor">—</span>
@@ -387,65 +386,6 @@
             <button id="btnLangEs" class="activo">🇪🇸 Español</button>
             <button id="btnLangEn">🇬🇧 English</button>
         </div>
-    </div>
-
-    <div class="modo-fila">
-        <div class="modo">
-            <button class="on" id="btnAhora" data-i18n="btn_buscar_ahora">Buscar ahora</button>
-            <button class="off" id="btnFondo" data-i18n="btn_segundo_plano">Segundo plano</button>
-        </div>
-        <span class="ayuda" id="ayudaModo" data-tooltip-es="Deja el agente buscando en segundo plano aunque cierres la pestaña, mientras tu ordenador siga encendido. Eliges un rango de fechas, una franja horaria y cada cuánto tiempo repetir la búsqueda, o activas Empezar ahora para que busque sin restricciones ahora mismo y siga buscando después. Lo que encuentre se guarda, y puedes verlo luego en el Historial aunque no tuvieras la página abierta en ese momento." data-tooltip-en="Leave the agent searching in the background even if you close the tab, as long as your computer stays on. Choose a date range, a time window and how often to repeat the search, or turn on Start now so it searches without restrictions right away and keeps going afterward. What it finds is saved, and you can view it later in History even if you didn't have the page open at that moment.">ⓘ</span>
-    </div>
-
-    <div class="panel-segundo-plano" id="panelSegundoPlano" style="display:none">
-
-        <div class="label-ayuda">
-            <label data-i18n="label_rango_fechas">Rango de fechas</label>
-            <span class="ayuda" data-tooltip-es="Elige desde qué día hasta qué día quieres que el agente busque en segundo plano. Puedes programarlo desde hoy hasta el 31 de diciembre del año que viene." data-tooltip-en="Choose from which day to which day you want the agent to search in the background. You can schedule it from today until December 31st of next year.">ⓘ</span>
-        </div>
-        <div class="cal-widget">
-            <div id="calRango"></div>
-            <div class="cal-texto-rango" id="calTextoRango"></div>
-        </div>
-
-        <div class="label-ayuda" style="margin-top:14px">
-            <label data-i18n="label_franja_horaria">Franja horaria</label>
-            <span class="ayuda" data-tooltip-es="Durante qué horas del día quieres que busque. Si dejas 12 AM en Desde y en Hasta, se entiende que no hay restricción: buscará las 24 horas del día." data-tooltip-en="During which hours of the day you want it to search. If you leave 12 AM in From and in To, it means there is no restriction: it will search 24 hours a day.">ⓘ</span>
-        </div>
-        <div class="fila2">
-            <div>
-                <div class="label-ayuda"><label data-i18n="label_desde">Desde</label></div>
-                <div style="display:flex; gap:6px;">
-                    <input id="horaInicioFondo" type="number" min="1" max="12" value="12" style="flex:1;" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
-                    <select id="ampmInicioFondo" style="flex:1;">
-                        <option value="AM">AM</option>
-                        <option value="PM">PM</option>
-                    </select>
-                </div>
-            </div>
-            <div>
-                <div class="label-ayuda"><label data-i18n="label_hasta">Hasta</label></div>
-                <div style="display:flex; gap:6px;">
-                    <input id="horaFinFondo" type="number" min="1" max="12" value="12" style="flex:1;" autocomplete="new-password" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')">
-                    <select id="ampmFinFondo" style="flex:1;">
-                        <option value="AM">AM</option>
-                        <option value="PM">PM</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-        <div class="error-franja" id="errorFranja"></div>
-
-        <div class="label-ayuda" style="margin-top:14px">
-            <label data-i18n="label_frecuencia">Frecuencia de búsqueda</label>
-            <span class="ayuda" data-tooltip-es="Cada cuánto tiempo se repetirá la búsqueda. Solo se muestran las opciones que caben dentro de tu franja horaria." data-tooltip-en="How often the search will repeat. Only the options that fit within your time window are shown.">ⓘ</span>
-        </div>
-        <select id="frecuenciaMinutos"></select>
-
-        <button class="btn-buscar" id="btnActivarFranja" data-i18n="btn_activar_franja">Activar segundo plano</button>
-        <button class="btn-buscar btn-morado" id="btnEmpezarAhora" data-i18n="btn_empezar_ahora">Empezar ahora (sin restricciones)</button>
-        <div class="nota-ia" id="estadoSegundoPlano">Cargando estado...</div>
-        <button class="btn-buscar btn-plano" id="btnDesactivarFondo" style="display:none" data-i18n="btn_desactivar_fondo">Desactivar segundo plano</button>
     </div>
 
     <div class="label-ayuda">
@@ -586,7 +526,7 @@
 
     <div class="overlay-panel" id="overlayHistorial">
         <div class="overlay-header">
-            <h2 data-i18n="h2_historial">Historial (segundo plano)</h2>
+            <h2 data-i18n="h2_historial">Historial</h2>
             <div style="display:flex; align-items:center; gap:10px;">
                 <button class="btn-ia" id="btnSeleccionarHistorial" style="background:#1e293b;" data-i18n="btn_seleccionar">Seleccionar</button>
                 <button class="btn-ia" id="btnSelTodoHistorial" style="background:#1e293b;display:none;" data-i18n="btn_seleccionar_todo">Seleccionar todo</button>
@@ -698,16 +638,6 @@
             confirmar_eliminar: 'Se borrarán tu cuenta y TODOS tus datos (búsquedas, vídeos guardados, configuración). No se puede deshacer. Si tienes una suscripción, cancélala también en Whop. ¿Continuar?',
             tip_ratio: 'Ratio calculado por NicheHunter (vistas ÷ suscriptores). No es una métrica de YouTube.',
             label_puntos: 'Puntos hoy',
-            btn_buscar_ahora: 'Buscar ahora',
-            btn_segundo_plano: 'Segundo plano',
-            label_rango_fechas: 'Rango de fechas',
-            label_franja_horaria: 'Franja horaria',
-            label_desde: 'Desde',
-            label_hasta: 'Hasta',
-            label_frecuencia: 'Frecuencia de búsqueda',
-            btn_activar_franja: 'Activar segundo plano',
-            btn_empezar_ahora: 'Empezar ahora (sin restricciones)',
-            btn_desactivar_fondo: 'Desactivar segundo plano',
             label_nicho: 'Nicho',
             placeholder_nicho: 'ej: videos bíblicos, GTA 6...',
             label_tipo_contenido: 'Tipo de contenido',
@@ -721,6 +651,7 @@
             placeholder_opcional: 'opcional',
             label_canal_desde: 'Canal creado desde',
             label_video_desde: 'Vídeo subido desde',
+            label_hasta: 'Hasta',
             label_idioma_busqueda: 'Idioma',
             placeholder_idioma: 'ej: es, en (opcional)',
             placeholder_fecha: 'dd/mm/aaaa',
@@ -737,7 +668,7 @@
             btn_analizar_ia: 'Analizar con IA',
             vacio_inicial: 'Escribe un nicho y pulsa "Buscar outliers" para empezar.',
             vacio_sin_resultados: 'No se encontraron outliers con esos filtros.',
-            h2_historial: 'Historial (segundo plano)',
+            h2_historial: 'Historial',
             btn_borrar_historial: 'Borrar historial',
             btn_mis_busquedas: 'Mis búsquedas',
             h2_mis_busquedas: 'Mis búsquedas',
@@ -751,7 +682,7 @@
             btn_intensiva: '🧠 Búsqueda intensiva (IA)',
             msg_volver_nada_nuevo: 'Esta tanda no trajo nada nuevo. Pulsa "Volver a buscar" para seguir con las siguientes páginas.',
             msg_volver_sin_mas: 'No quedan más páginas de resultados para esta búsqueda.',
-            vacio_historial: 'Todavía no hay nada guardado en segundo plano.',
+            vacio_historial: 'No hay nada en el historial.',
             h2_analizar_ia: 'Analizar con IA',
             msg_selecciona_videos: 'Selecciona los vídeos que quieres analizar',
             label_proveedor_ia: 'Proveedor de IA',
@@ -766,26 +697,11 @@
             caption_zoom: 'Haz clic en la foto para hacer zoom.',
             texto_abrir_pagina: 'Abrir página →',
             btn_atras: '← Atrás',
-            cargando_estado: 'Cargando estado...',
-            no_se_pudo_cargar_estado: 'No se pudo cargar el estado.',
-            estado_inactivo: 'Segundo plano no está activo ahora mismo.',
-            estado_hora_navegador: 'Ahora mismo son las',
-            estado_h_navegador_sufijo: 'h en tu navegador',
-            estado_activo_prefijo: 'Activo: buscando',
-            estado_cada: 'cada',
-            estado_franja_sin: 'sin restricción de horario',
-            estado_franja_de: 'de',
-            estado_franja_a: 'a',
-            estado_rango_sin: 'sin fecha límite',
-            estado_rango_del: 'del',
-            estado_rango_al: 'al',
             alert_escribe_nicho: 'Escribe un nicho primero.',
             alert_selecciona_un_video: 'Selecciona al menos un vídeo primero.',
             alert_pega_clave: 'Pega tu clave primero.',
             alert_historial_vacio: 'El historial ya está vacío.',
             alert_pulsa_seleccionar: 'Pulsa "Seleccionar" y elige al menos un vídeo primero.',
-            alert_busqueda_inmediata: 'Búsqueda inmediata hecha. Puedes verla en "Ver historial".',
-            alert_no_se_pudo_activar: 'No se pudo activar segundo plano:',
             error_no_se_pudo_borrar: 'No se pudo borrar:',
             error_fallo_buscar: 'Fallo al buscar:',
             error_fallo_analizar: 'Fallo al analizar:',
@@ -807,25 +723,10 @@
             label_canal_creado: 'Canal creado',
             tipo_video: 'Vídeo',
             tipo_short: 'Short',
-            cal_elige_inicio: 'Elige el día de inicio en el calendario',
-            cal_elige_fin: 'elige el día final',
-            cal_desde: 'Desde',
-            cal_del: 'Del',
-            cal_al: 'al'
         },
         en: {
             subtitulo: 'Detect new channels with anomalous performance',
             label_language: 'Language',
-            btn_buscar_ahora: 'Search now',
-            btn_segundo_plano: 'Background',
-            label_rango_fechas: 'Date range',
-            label_franja_horaria: 'Time window',
-            label_desde: 'From',
-            label_hasta: 'To',
-            label_frecuencia: 'Search frequency',
-            btn_activar_franja: 'Activate background mode',
-            btn_empezar_ahora: 'Start now (no restrictions)',
-            btn_desactivar_fondo: 'Deactivate background mode',
             label_nicho: 'Niche',
             placeholder_nicho: 'e.g.: bible videos, GTA 6...',
             label_tipo_contenido: 'Content type',
@@ -839,6 +740,7 @@
             placeholder_opcional: 'optional',
             label_canal_desde: 'Channel created from',
             label_video_desde: 'Video uploaded from',
+            label_hasta: 'To',
             label_idioma_busqueda: 'Language filter',
             placeholder_idioma: 'e.g.: es, en (optional)',
             placeholder_fecha: 'dd/mm/yyyy',
@@ -863,7 +765,7 @@
             btn_analizar_ia: 'Analyze with AI',
             vacio_inicial: 'Type a niche and click "Search outliers" to start.',
             vacio_sin_resultados: 'No outliers found with those filters.',
-            h2_historial: 'History (background)',
+            h2_historial: 'History',
             btn_borrar_historial: 'Delete history',
             btn_mis_busquedas: 'My searches',
             h2_mis_busquedas: 'My searches',
@@ -877,7 +779,7 @@
             btn_intensiva: '🧠 Deep search (AI)',
             msg_volver_nada_nuevo: 'This batch found nothing new. Click "Search again" to keep going through the next pages.',
             msg_volver_sin_mas: 'There are no more result pages for this search.',
-            vacio_historial: 'Nothing saved in background mode yet.',
+            vacio_historial: 'There is nothing in the history.',
             h2_analizar_ia: 'Analyze with AI',
             msg_selecciona_videos: 'Select the videos you want to analyze',
             label_proveedor_ia: 'AI provider',
@@ -892,26 +794,11 @@
             caption_zoom: 'Click the photo to zoom in.',
             texto_abrir_pagina: 'Open page →',
             btn_atras: '← Back',
-            cargando_estado: 'Loading status...',
-            no_se_pudo_cargar_estado: 'Could not load status.',
-            estado_inactivo: 'Background mode is not active right now.',
-            estado_hora_navegador: 'Right now it is',
-            estado_h_navegador_sufijo: 'in your browser',
-            estado_activo_prefijo: 'Active: searching',
-            estado_cada: 'every',
-            estado_franja_sin: 'no time restriction',
-            estado_franja_de: 'from',
-            estado_franja_a: 'to',
-            estado_rango_sin: 'no end date',
-            estado_rango_del: 'from',
-            estado_rango_al: 'to',
             alert_escribe_nicho: 'Type a niche first.',
             alert_selecciona_un_video: 'Select at least one video first.',
             alert_pega_clave: 'Paste your key first.',
             alert_historial_vacio: 'History is already empty.',
             alert_pulsa_seleccionar: 'Click "Select" and choose at least one video first.',
-            alert_busqueda_inmediata: 'Immediate search done. You can see it in "View history".',
-            alert_no_se_pudo_activar: 'Could not activate background mode:',
             error_no_se_pudo_borrar: 'Could not delete:',
             error_fallo_buscar: 'Search failed:',
             error_fallo_analizar: 'Analysis failed:',
@@ -933,11 +820,6 @@
             label_canal_creado: 'Channel created',
             tipo_video: 'Video',
             tipo_short: 'Short',
-            cal_elige_inicio: 'Pick the start day on the calendar',
-            cal_elige_fin: 'pick the end day',
-            cal_desde: 'From',
-            cal_del: 'From',
-            cal_al: 'to'
         }
     };
 
@@ -981,25 +863,6 @@
     };
     const DIAS_SEMANA_CAL = { es: ['L','M','X','J','V','S','D'], en: ['M','T','W','T','F','S','S'] };
 
-    const OPCIONES_FRECUENCIA = [
-        { min: 1, es: '1 min', en: '1 min' },
-        { min: 5, es: '5 min', en: '5 min' },
-        { min: 10, es: '10 min', en: '10 min' },
-        { min: 15, es: '15 min', en: '15 min' },
-        { min: 20, es: '20 min', en: '20 min' },
-        { min: 30, es: '30 min', en: '30 min' },
-        { min: 45, es: '45 min', en: '45 min' },
-        { min: 60, es: '60 min (1 hora)', en: '60 min (1 hour)' },
-        { min: 90, es: '90 min (1 hora 30 min)', en: '90 min (1 hour 30 min)' },
-        { min: 120, es: '120 min (2 horas)', en: '120 min (2 hours)' },
-        { min: 180, es: '180 min (3 horas)', en: '180 min (3 hours)' },
-        { min: 240, es: '240 min (4 horas)', en: '240 min (4 hours)' },
-        { min: 360, es: '360 min (6 horas)', en: '360 min (6 hours)' },
-        { min: 480, es: '480 min (8 horas)', en: '480 min (8 hours)' },
-        { min: 720, es: '720 min (12 horas)', en: '720 min (12 hours)' },
-        { min: 1440, es: '1440 min (24 horas)', en: '1440 min (24 hours)' }
-    ];
-
     function aplicarIdioma(lang) {
         idiomaUI = lang;
         localStorage.setItem('idioma_ui', lang);
@@ -1016,10 +879,6 @@
 
         actualizarEnlaceClave();
         actualizarVisibilidadGuia();
-        actualizarOpcionesFrecuencia();
-        pintarCalendario();
-        actualizarTextoRango();
-        cargarEstadoSegundoPlano();
 
         if (ultimosParams !== null) pintarResultados();
         historialPanel.refrescarSiAbierto();
@@ -1289,7 +1148,7 @@
         if (esContinuacion) botonVolver.textContent = '...'; else boton.textContent = '...';
 
         try {
-            const resp = await fetch(`/api/outliers/buscar?${params.toString()}`);
+            const resp = await fetch(`/api/outliers/buscar?${params.toString()}`, { method: 'POST' });
             if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
             const datos = await resp.json();
 
@@ -1668,198 +1527,9 @@
         document.getElementById('lightbox').classList.remove('activo');
     });
 
-    // --- Segundo plano ---
-
-    function construirFiltrosActuales() {
-        return {
-            query: val('nicho').trim(),
-            ratioMinimo: Number(val('ratioMinimo')) || 20,
-            vistasMinimas: Number(val('vistasMinimas')) || 0,
-            tipoContenido: tipoSeleccionado,
-            subsMinimo: val('subsMinimo') ? Number(val('subsMinimo')) : null,
-            subsMaximo: val('subsMaximo') ? Number(val('subsMaximo')) : null,
-            canalCreadoDesde: val('canalDesde') || null,
-            canalCreadoHasta: val('canalHasta') || null,
-            videoPublicadoDesde: val('videoDesde') || null,
-            videoPublicadoHasta: val('videoHasta') || null,
-            idioma: val('idioma') || null
-        };
-    }
-
-    function hora12a24(hora, ampm) {
-        let h = Number(hora);
-        if (ampm === 'AM') { if (h === 12) h = 0; }
-        else { if (h !== 12) h += 12; }
-        return h;
-    }
-
-    document.getElementById('btnFondo').addEventListener('click', () => {
-        document.getElementById('btnFondo').classList.add('on');
-        document.getElementById('btnFondo').classList.remove('off');
-        document.getElementById('btnAhora').classList.add('off');
-        document.getElementById('btnAhora').classList.remove('on');
-        document.getElementById('panelSegundoPlano').style.display = 'block';
-        cargarEstadoSegundoPlano();
-    });
-    document.getElementById('btnAhora').addEventListener('click', () => {
-        document.getElementById('btnAhora').classList.add('on');
-        document.getElementById('btnAhora').classList.remove('off');
-        document.getElementById('btnFondo').classList.add('off');
-        document.getElementById('btnFondo').classList.remove('on');
-        document.getElementById('panelSegundoPlano').style.display = 'none';
-    });
-
-    function mostrarErrorFranja(mensaje) {
-        const errorBox = document.getElementById('errorFranja');
-        errorBox.textContent = mensaje;
-        errorBox.style.display = 'block';
-        errorBox.classList.remove('error-sacudir');
-        void errorBox.offsetWidth;
-        errorBox.classList.add('error-sacudir');
-    }
-
-    async function activarSegundoPlano(horaInicio, horaFin, frecuenciaMinutos, empezarAhora, fechaInicio, fechaFin) {
-        const nicho = val('nicho').trim();
-        if (!nicho) { alert(t('alert_escribe_nicho')); return; }
-        const body = {
-            filtros: construirFiltrosActuales(),
-            fechaInicio: fechaInicio || null,
-            fechaFin: fechaFin || null,
-            horaInicio, horaFin,
-            frecuenciaMinutos: frecuenciaMinutos || 60,
-            empezarAhora,
-            // Zona horaria del navegador (ej. America/Mexico_City): la franja se interpreta en SU hora, no en la del servidor.
-            zonaHoraria: (Intl.DateTimeFormat().resolvedOptions().timeZone || null)
-        };
-        try {
-            const resp = await fetch('/api/outliers/segundo-plano', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-            });
-            if (!resp.ok) throw new Error('Error del servidor: ' + resp.status);
-            await resp.json();
-            if (empezarAhora) {
-                alert(t('alert_busqueda_inmediata'));
-            }
-            cargarEstadoSegundoPlano();
-        } catch (e) {
-            alert(`${t('alert_no_se_pudo_activar')} ${e.message}`);
-        }
-    }
-
-    document.getElementById('btnActivarFranja').addEventListener('click', () => {
-        if (!rangoInicio || !rangoFin) {
-            mostrarErrorFranja(idiomaUI === 'en' ? 'Choose the start day and end day on the calendar above first.' : 'Elige primero el día de inicio y el día final en el calendario de arriba.');
-            return;
-        }
-        const hi = val('horaInicioFondo'), hf = val('horaFinFondo');
-        if (hi === '' || hf === '' || Number(hi) < 1 || Number(hi) > 12 || Number(hf) < 1 || Number(hf) > 12) {
-            mostrarErrorFranja(idiomaUI === 'en' ? 'Enter a valid hour (1-12) in both time window fields.' : 'Pon una hora válida (1-12) en los dos campos de la franja horaria.');
-            return;
-        }
-        document.getElementById('errorFranja').style.display = 'none';
-        const horaInicio = hora12a24(hi, val('ampmInicioFondo'));
-        const horaFin = hora12a24(hf, val('ampmFinFondo'));
-        const frecuenciaMinutos = Number(val('frecuenciaMinutos'));
-        activarSegundoPlano(horaInicio, horaFin, frecuenciaMinutos, false, aISO(rangoInicio), aISO(rangoFin));
-    });
-    document.getElementById('btnEmpezarAhora').addEventListener('click', () => {
-        const frecuenciaMinutos = Number(val('frecuenciaMinutos'));
-        activarSegundoPlano(null, null, frecuenciaMinutos, true, null, null);
-    });
-    document.getElementById('btnDesactivarFondo').addEventListener('click', async () => {
-        const btn = document.getElementById('btnDesactivarFondo');
-        btn.disabled = true;
-        const textoOriginal = btn.textContent;
-        btn.textContent = idiomaUI === 'en' ? 'Stopping...' : 'Deteniendo...';
-        try {
-            const resp = await fetch('/api/outliers/segundo-plano/detener', {
-                method: 'POST', credentials: 'same-origin'
-            });
-            if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            await cargarEstadoSegundoPlano();
-        } catch (e) {
-            alert((idiomaUI === 'en' ? 'Could not stop: ' : 'No se pudo detener: ') + e.message);
-        } finally {
-            btn.disabled = false;
-            btn.textContent = textoOriginal;
-        }
-    });
-
-    function formatearFechaISO(iso) {
-        const [a, m, d] = iso.split('-');
-        return `${d}/${m}/${a}`;
-    }
-    function etiquetaFrecuencia(min) {
-        const opcion = OPCIONES_FRECUENCIA.find(o => o.min === Number(min));
-        return opcion ? opcion[idiomaUI] : (min + ' min');
-    }
-
-    async function cargarEstadoSegundoPlano() {
-        const caja = document.getElementById('estadoSegundoPlano');
-        const btnDesactivar = document.getElementById('btnDesactivarFondo');
-        const horaAhora = new Date().getHours();
-        try {
-            const resp = await fetch('/api/outliers/segundo-plano');
-            const estado = await resp.json();
-            if (estado.activa) {
-                const franja = (estado.horaInicio != null && estado.horaFin != null)
-                    ? `${t('estado_franja_de')} ${estado.horaInicio}h ${t('estado_franja_a')} ${estado.horaFin}h`
-                    : t('estado_franja_sin');
-                const rango = (estado.fechaInicio && estado.fechaFin)
-                    ? `${t('estado_rango_del')} ${formatearFechaISO(estado.fechaInicio)} ${t('estado_rango_al')} ${formatearFechaISO(estado.fechaFin)}`
-                    : t('estado_rango_sin');
-                const frecuenciaTxt = etiquetaFrecuencia(estado.frecuenciaMinutos || 60);
-                caja.textContent = `${t('estado_activo_prefijo')} "${estado.nicho}" ${t('estado_cada')} ${frecuenciaTxt}, ${franja}, ${rango}. (${t('estado_hora_navegador')} ${horaAhora}${t('estado_h_navegador_sufijo')})`;
-                btnDesactivar.style.display = 'inline-block';
-            } else {
-                caja.textContent = `${t('estado_inactivo')} (${t('estado_hora_navegador')} ${horaAhora}${t('estado_h_navegador_sufijo')})`;
-                btnDesactivar.style.display = 'none';
-            }
-        } catch (e) {
-            caja.textContent = t('no_se_pudo_cargar_estado');
-        }
-    }
-
-    // --- Frecuencia dinámica según la franja horaria ---
-
-    function calcularMinutosVentana(horaInicio, horaFin) {
-        if (horaInicio === horaFin) return 1440;
-        if (horaFin > horaInicio) return (horaFin - horaInicio) * 60;
-        return (24 - horaInicio + horaFin) * 60;
-    }
-
-    function actualizarOpcionesFrecuencia() {
-        const horaInicio24 = hora12a24(val('horaInicioFondo') || 12, val('ampmInicioFondo'));
-        const horaFin24 = hora12a24(val('horaFinFondo') || 12, val('ampmFinFondo'));
-        const ventanaMin = calcularMinutosVentana(horaInicio24, horaFin24);
-
-        const select = document.getElementById('frecuenciaMinutos');
-        const valorPrevio = select.value || '60';
-
-        const disponibles = OPCIONES_FRECUENCIA.filter(o => o.min <= ventanaMin);
-        select.innerHTML = disponibles.map(o => `<option value="${o.min}">${o[idiomaUI]}</option>`).join('');
-
-        if (disponibles.some(o => String(o.min) === valorPrevio)) {
-            select.value = valorPrevio;
-        } else if (disponibles.length) {
-            select.value = disponibles[disponibles.length - 1].min;
-        }
-    }
-
-    ['horaInicioFondo', 'ampmInicioFondo', 'horaFinFondo', 'ampmFinFondo'].forEach(id => {
-        document.getElementById(id).addEventListener('input', actualizarOpcionesFrecuencia);
-        document.getElementById(id).addEventListener('change', actualizarOpcionesFrecuencia);
-    });
-
-    actualizarOpcionesFrecuencia();
-
-    // --- Calendario de rango ---
+    // --- Fechas (las usa el selector de fecha propio) ---
 
     const HOY_CAL = new Date(); HOY_CAL.setHours(0, 0, 0, 0);
-    const FECHA_MAX_RANGO = new Date(HOY_CAL.getFullYear() + 1, 11, 31);
-    let calMesActual = new Date(HOY_CAL.getFullYear(), HOY_CAL.getMonth(), 1);
-    let rangoInicio = null;
-    let rangoFin = null;
 
     function aISO(d) {
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1868,79 +1538,7 @@
         return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
     }
 
-    function pintarCalendario() {
-        const cont = document.getElementById('calRango');
-        const primerDiaMes = new Date(calMesActual.getFullYear(), calMesActual.getMonth(), 1);
-        const ultimoDiaMes = new Date(calMesActual.getFullYear(), calMesActual.getMonth() + 1, 0);
-        const diaSemanaInicio = (primerDiaMes.getDay() + 6) % 7;
-
-        let celdas = '';
-        for (let i = 0; i < diaSemanaInicio; i++) celdas += `<div class="cal-dia cal-vacio"></div>`;
-        for (let dia = 1; dia <= ultimoDiaMes.getDate(); dia++) {
-            const fecha = new Date(calMesActual.getFullYear(), calMesActual.getMonth(), dia);
-            const deshabilitado = fecha < HOY_CAL || fecha > FECHA_MAX_RANGO;
-            let clases = 'cal-dia';
-            if (deshabilitado) clases += ' cal-deshabilitado';
-            if (rangoInicio && fecha.getTime() === rangoInicio.getTime()) clases += ' cal-inicio';
-            if (rangoFin && fecha.getTime() === rangoFin.getTime()) clases += ' cal-fin';
-            if (rangoInicio && rangoFin && fecha > rangoInicio && fecha < rangoFin) clases += ' cal-en-rango';
-            if (fecha.getTime() === HOY_CAL.getTime()) clases += ' cal-hoy';
-            celdas += `<div class="${clases}" data-fecha="${aISO(fecha)}">${dia}</div>`;
-        }
-
-        const esMesMinimo = calMesActual.getFullYear() === HOY_CAL.getFullYear() && calMesActual.getMonth() === HOY_CAL.getMonth();
-        const esMesMaximo = calMesActual.getFullYear() === FECHA_MAX_RANGO.getFullYear() && calMesActual.getMonth() === FECHA_MAX_RANGO.getMonth();
-
-        cont.innerHTML = `
-            <div class="cal-header">
-                <button type="button" class="cal-nav-btn" id="calAnterior" ${esMesMinimo ? 'disabled' : ''}>&#8249;</button>
-                <span class="cal-titulo">${MESES_CAL[idiomaUI][calMesActual.getMonth()]} ${calMesActual.getFullYear()}</span>
-                <button type="button" class="cal-nav-btn" id="calSiguiente" ${esMesMaximo ? 'disabled' : ''}>&#8250;</button>
-            </div>
-            <div class="cal-semana">${DIAS_SEMANA_CAL[idiomaUI].map(d => `<div class="cal-dia-nombre">${d}</div>`).join('')}</div>
-            <div class="cal-grid">${celdas}</div>
-        `;
-
-        document.getElementById('calAnterior').addEventListener('click', () => {
-            calMesActual = new Date(calMesActual.getFullYear(), calMesActual.getMonth() - 1, 1);
-            pintarCalendario();
-        });
-        document.getElementById('calSiguiente').addEventListener('click', () => {
-            calMesActual = new Date(calMesActual.getFullYear(), calMesActual.getMonth() + 1, 1);
-            pintarCalendario();
-        });
-        cont.querySelectorAll('.cal-dia:not(.cal-vacio):not(.cal-deshabilitado)').forEach(el => {
-            el.addEventListener('click', () => {
-                const [a, m, d] = el.dataset.fecha.split('-').map(Number);
-                const fecha = new Date(a, m - 1, d);
-                if (!rangoInicio || rangoFin) {
-                    rangoInicio = fecha; rangoFin = null;
-                } else if (fecha < rangoInicio) {
-                    rangoInicio = fecha; rangoFin = null;
-                } else {
-                    rangoFin = fecha;
-                }
-                actualizarTextoRango();
-                pintarCalendario();
-            });
-        });
-    }
-
-    function actualizarTextoRango() {
-        const texto = document.getElementById('calTextoRango');
-        if (rangoInicio && rangoFin) {
-            texto.textContent = `${t('cal_del')} ${formatearFechaCorta(rangoInicio)} ${t('cal_al')} ${formatearFechaCorta(rangoFin)}`;
-        } else if (rangoInicio) {
-            texto.textContent = `${t('cal_desde')} ${formatearFechaCorta(rangoInicio)} — ${t('cal_elige_fin')}`;
-        } else {
-            texto.textContent = t('cal_elige_inicio');
-        }
-    }
-
-    pintarCalendario();
-    actualizarTextoRango();
-
-    // --- Listas: Historial (segundo plano) y Mis búsquedas (búsquedas manuales) ---
+    // --- Listas: Historial y Mis búsquedas (búsquedas manuales) ---
 
     function crearPanelLista(cfg) {
         const overlay = document.getElementById(cfg.overlayId);

@@ -19,6 +19,8 @@ import java.util.Set;
 @Service
 public class OutlierSearchService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OutlierSearchService.class);
+
     // Páginas de YouTube que se revisan como máximo en cada pulsación de "Buscar" / "Volver a buscar".
     // Cuántas páginas de YouTube se recorren como máximo por pulsación, y cuántos outliers se intenta
     // reunir antes de parar. Cada página es 1 de las 100 llamadas diarias a search.list que da Google por defecto (5 páginas = 5 llamadas).
@@ -87,6 +89,7 @@ public class OutlierSearchService {
             // Cada página = 1 llamada a search.list = 1 punto.
             if (!puntosService.consumir(usuarioId, 1)) {
                 sinPuntos = true;
+                log.warn("[BUSQUEDA usuario={} segundoPlano={}] parada: sin puntos", usuarioId, desdeSegundoPlano);
                 break;
             }
             YoutubeSearchResponse searchResponse;
@@ -97,6 +100,7 @@ public class OutlierSearchService {
                     // Google no atendió la llamada: no se gasta el punto del usuario.
                     puntosService.devolver(usuarioId, 1);
                     cuotaAgotada = true;
+                    log.warn("[BUSQUEDA usuario={} segundoPlano={}] parada: cuota diaria de YouTube agotada", usuarioId, desdeSegundoPlano);
                     break;
                 }
                 throw e;

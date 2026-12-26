@@ -25,6 +25,8 @@ import java.util.Set;
 @Service
 public class IaBusquedaService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(IaBusquedaService.class);
+
     public record CandidatoIa(String titulo, String canal, String descripcion, List<String> tags) {}
 
     public record Veredicto(boolean relevante, String motivo) {}
@@ -128,7 +130,10 @@ public class IaBusquedaService {
                   .append(" | TAGS: ").append(plano(c.tags() == null ? "" : String.join(", ", c.tags()), 150))
                   .append("\n");
             }
+            long inicioTanda = System.currentTimeMillis();
             String texto = llamar(sb.toString(), 3000);
+            log.info("[IA] tanda {}-{} de {} candidatos en {} ms", inicio + 1, fin, candidatos.size(),
+                    System.currentTimeMillis() - inicioTanda);
             for (String linea : texto.split("\\r?\\n")) {
                 String[] partes = linea.trim().split("\\|", 3);
                 if (partes.length < 2) continue;
@@ -165,6 +170,7 @@ public class IaBusquedaService {
                     try { Thread.sleep(espera); }
                     catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw new IllegalStateException("Búsqueda cancelada."); }
                 }
+                long inicioIntento = System.currentTimeMillis();
                 try {
                     Map<?, ?> respuesta = restClient.post()
                             .uri("/v1beta/models/" + m + ":generateContent")
@@ -173,10 +179,14 @@ public class IaBusquedaService {
                             .body(body)
                             .retrieve()
                             .body(Map.class);
-                    return textoDe(respuesta);
+                    String texto = textoDe(respuesta);
+                    log.info("[IA] {} respondió en {} ms ({} caracteres)", m, System.currentTimeMillis() - inicioIntento, texto.length());
+                    return texto;
                 } catch (RestClientResponseException e) {
                     int codigo = e.getStatusCode().value();
                     ultimoCodigo = codigo;
+                    log.warn("[IA] {} devolvió {} tras {} ms: {}", m, codigo,
+                            System.currentTimeMillis() - inicioIntento, RegistroSeguro.describir(e));
                     if (codigo == 401 || codigo == 403 || codigo == 400) {
                         throw new IllegalStateException("La clave de IA del servidor no es válida o no tiene permiso (" + codigo + ").");
                     }
@@ -184,6 +194,8 @@ public class IaBusquedaService {
                     // 429, 500, 503...: se reintenta con espera
                 } catch (ResourceAccessException e) {
                     ultimoCodigo = -1; // corte de red o tiempo agotado: se reintenta
+                    log.warn("[IA] {} sin respuesta tras {} ms: {}", m,
+                            System.currentTimeMillis() - inicioIntento, RegistroSeguro.describir(e));
                 }
             }
         }

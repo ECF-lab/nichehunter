@@ -31,9 +31,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // CSRF: desactivado para que el fetch() del index.html pueda hacer POST sin token.
-                // Si en el futuro se añade token CSRF al frontend, quitar esta línea.
-                .csrf(csrf -> csrf.disable())
+                // CSRF activado en modo "SPA": el token viaja en la cookie XSRF-TOKEN y las páginas
+                // lo devuelven en la cabecera X-XSRF-TOKEN en cada petición que modifica algo.
+                // Los formularios Thymeleaf con th:action lo incluyen solos.
+                .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
                         // Públicas: login, registro, estilos e imágenes
                         .requestMatchers(

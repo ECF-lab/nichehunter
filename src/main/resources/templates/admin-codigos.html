@@ -69,6 +69,12 @@
 </div>
 
 <script>
+// Protección CSRF: el token de la cookie XSRF-TOKEN se devuelve en una cabecera.
+function cabeceraCsrf() {
+  const cookie = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
+  return cookie ? { 'X-XSRF-TOKEN': decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) } : {};
+}
+
 async function cargar() {
   const tabla = document.getElementById('tabla');
   try {
@@ -98,7 +104,7 @@ document.getElementById('btnCrear').addEventListener('click', async () => {
   try {
     const resp = await fetch('/api/admin/codigos', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...cabeceraCsrf() },
       credentials: 'same-origin',
       body: JSON.stringify({ duracionDias: duracion, maxUsos, notas })
     });
@@ -120,7 +126,7 @@ document.addEventListener('click', async (e) => {
   }
   if (e.target.matches('[data-borrar]')) {
     if (!confirm('¿Eliminar este código? Quien no lo haya canjeado ya no podrá hacerlo.')) return;
-    await fetch('/api/admin/codigos/' + e.target.dataset.borrar, { method: 'DELETE', credentials: 'same-origin' });
+    await fetch('/api/admin/codigos/' + e.target.dataset.borrar, { method: 'DELETE', headers: cabeceraCsrf(), credentials: 'same-origin' });
     cargar();
   }
 });

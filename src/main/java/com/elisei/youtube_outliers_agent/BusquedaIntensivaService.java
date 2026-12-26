@@ -26,6 +26,8 @@ import java.util.concurrent.Executors;
 @Service
 public class BusquedaIntensivaService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BusquedaIntensivaService.class);
+
     /** Máximo de candidatos que la IA lee (los de mayor ratio primero) para acotar coste y tiempo. */
     private static final int MAX_CANDIDATOS_IA = 150;
     private static final int PAGINAS_FRASE_ORIGINAL = 3;
@@ -140,6 +142,8 @@ public class BusquedaIntensivaService {
 
     private void ejecutar(Trabajo t, FiltrosBusqueda filtros, boolean ingles) {
         Long uid = t.usuarioId;
+        long inicio = System.currentTimeMillis();
+        long marca = inicio;
         try {
             // 1) La IA inventa frases de búsqueda relacionadas.
             t.fase = "EXPANDIENDO";
@@ -171,6 +175,9 @@ public class BusquedaIntensivaService {
             t.frasesTotal = frases.size();
 
             // 2) Se busca cada frase y se juntan los candidatos que pasan los filtros numéricos.
+            log.info("[INTENSIVA usuario={}] paso 1/3 (frases) en {} ms: {} búsquedas previstas",
+                    uid, System.currentTimeMillis() - marca, frases.size());
+            marca = System.currentTimeMillis();
             t.fase = "BUSCANDO";
             int puntosInicio = puntosService.puntosActuales(uid);
             Map<String, OutlierResultado> acumulado = new LinkedHashMap<>();
@@ -207,6 +214,10 @@ public class BusquedaIntensivaService {
             t.resumen = new ResumenFiltros(suma[0], suma[1], suma[2], suma[3], suma[4], suma[5], suma[6], suma[7]);
 
             // 3) La IA lee los candidatos y se queda con los que de verdad tratan del tema.
+            log.info("[INTENSIVA usuario={}] paso 2/3 (YouTube) en {} ms: {} búsquedas hechas, {} candidatos, sinPuntos={}, cuotaAgotada={}, topeAlcanzado={}",
+                    uid, System.currentTimeMillis() - marca, t.frasesHechas, acumulado.size(),
+                    t.sinPuntos, t.cuotaGoogleAgotada, t.limiteAlcanzado);
+            marca = System.currentTimeMillis();
             t.fase = "CLASIFICANDO";
             List<OutlierResultado> candidatos = new ArrayList<>(acumulado.values());
             candidatos.sort(Comparator.comparingDouble(OutlierResultado::ratio).reversed());
@@ -229,6 +240,8 @@ public class BusquedaIntensivaService {
                         }
                         paraIa.add(new IaBusquedaService.CandidatoIa(o.titulo(), o.canal(), desc, tags));
                     }
+                    log.info("[INTENSIVA usuario={}] descripciones de {} vídeos en {} ms",
+                            uid, candidatos.size(), System.currentTimeMillis() - marca);
                     Map<Integer, IaBusquedaService.Veredicto> veredictos =
                             iaBusquedaService.clasificar(conceptos, paraIa, ingles);
                     int descartados = 0;
@@ -247,6 +260,7 @@ public class BusquedaIntensivaService {
                 } catch (Exception e) {
                     // Si falla la IA, no se pierde el trabajo de búsqueda: se devuelven los candidatos sin clasificar.
                     t.iaFalloClasificando = true;
+                    log.error("[INTENSIVA usuario={}] la IA no pudo clasificar: {}", uid, RegistroSeguro.describir(e));
                     finales.clear();
                     for (OutlierResultado o : candidatos) finales.add(OutlierRelevante.de(o, null));
                 }
@@ -255,7 +269,11 @@ public class BusquedaIntensivaService {
             t.puntosGastados = puntosInicio - puntosService.puntosActuales(uid);
             t.resultados = finales;
             t.fase = "TERMINADO";
+            log.info("[INTENSIVA usuario={}] terminada: paso 3/3 en {} ms, total {} ms, {} resultados",
+                    uid, System.currentTimeMillis() - marca, System.currentTimeMillis() - inicio, finales.size());
         } catch (Exception e) {
+            log.error("[INTENSIVA usuario={}] ERROR en fase {} tras {} ms: {}",
+                    uid, t.fase, System.currentTimeMillis() - inicio, RegistroSeguro.describir(e));
             t.error = mensajeAmigable(e);
             t.fase = "ERROR";
         }

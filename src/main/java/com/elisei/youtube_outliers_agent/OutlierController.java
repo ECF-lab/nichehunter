@@ -21,7 +21,8 @@ public class OutlierController {
         this.usuarioActual = usuarioActual;
     }
 
-    @GetMapping("/api/outliers/buscar")
+    // POST porque gasta puntos: así la protección CSRF también la cubre.
+    @PostMapping("/api/outliers/buscar")
     public ResultadoBusqueda buscar(
             @RequestParam String nicho,
             @RequestParam(defaultValue = "20") double ratioMinimo,

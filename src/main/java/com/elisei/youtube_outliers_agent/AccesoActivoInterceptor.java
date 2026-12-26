@@ -47,9 +47,7 @@ public class AccesoActivoInterceptor implements WebMvcConfigurer {
                 "/api/outliers/buscar",
                 "/api/outliers/intensiva",
                 "/api/outliers/intensiva/**",
-                "/api/outliers/analizar",
-                "/api/outliers/segundo-plano",
-                "/api/outliers/segundo-plano/**"
+                "/api/outliers/analizar"
         );
     }
 }
