@@ -45,6 +45,9 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
     private static final Duration VETO = Duration.ofMinutes(10);
     private static final int MAX_LOGIN_EMAIL = 50;
     private static final int MAX_REGISTRO_IP = 10;
+    static final String RECUPERADA = "cuentaRecuperada";
+    private static final int MAX_RECUPERAR_IP = 5;
+    private static final int MAX_RECUPERAR_EMAIL = 3;
     private static final int MAX_CANJE_IP = 10;
     private static final int MAX_CUENTA_IP = 10;
     private static final int MAX_CONTADORES = 50_000;
@@ -102,6 +105,18 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
                 bloquear(request, response, "/registro");
                 return;
             }
+            // Tope por IP y por email: nadie puede llenar de correos el buzón de otro.
+            if ("/olvide".equals(ruta)
+                    && !(permitir("olvide:" + ip(request), MAX_RECUPERAR_IP, VENTANA_LARGA)
+                    && permitir("olvide-email:" + email(request), MAX_RECUPERAR_EMAIL, VENTANA_LARGA))) {
+                bloquear(request, response, "/olvide");
+                return;
+            }
+            if ("/restablecer".equals(ruta)
+                    && !permitir("restablecer:" + ip(request), MAX_CUENTA_IP, VENTANA_LARGA)) {
+                bloquear(request, response, "/olvide");
+                return;
+            }
             if ("/api/auth/canjear-codigo".equals(ruta)
                     && !permitir("canje:" + ip(request), MAX_CANJE_IP, VENTANA_LARGA)) {
                 response.setContentType("application/json;charset=UTF-8");
@@ -125,6 +140,11 @@ public class LimiteIntentosFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+        // Quien demuestra con el enlace que el correo es suyo ya no tiene que esperar.
+        if (request.getAttribute(RECUPERADA) instanceof String email) {
+            porCuenta.olvidar(ip(request) + "|" + email);
+            contadores.remove("login-email:" + email);
+        }
     }
 
     private static void rechazar(HttpServletResponse response, long faltan) {

@@ -85,6 +85,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/login",
                                 "/registro",
+                                "/olvide",
+                                "/restablecer",
                                 "/api/auth/registro",
                                 "/images/**",
                                 "/css/**",

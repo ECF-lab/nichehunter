@@ -47,6 +47,7 @@ class NicheHunterIT {
     private static final AtomicInteger FALLOS_BUSQUEDA = new AtomicInteger();
     private static final List<String> PETICIONES_IA = new CopyOnWriteArrayList<>();
     private static final AtomicInteger IPS = new AtomicInteger();
+    private static final List<String> CORREOS = new CopyOnWriteArrayList<>();
 
     static {
         try {
@@ -72,6 +73,9 @@ class NicheHunterIT {
             } else if (ruta.endsWith("/channels")) {
                 json = "{\"items\":[{\"id\":\"c1\",\"snippet\":{\"publishedAt\":\"2025-01-01T00:00:00Z\"},"
                         + "\"statistics\":{\"subscriberCount\":\"100\"}}]}";
+            } else if (ruta.endsWith("/emails")) {
+                CORREOS.add(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                json = "{}";
             } else {
                 PETICIONES_IA.add(x.getRequestURI() + " clave-en-cabecera="
                         + x.getRequestHeaders().containsKey("x-goog-api-key"));
@@ -93,6 +97,8 @@ class NicheHunterIT {
         r.add("youtube.api.url", () -> url);
         r.add("gemini.api.url", () -> url);
         r.add("openai.api.url", () -> url);
+        r.add("resend.api.key", () -> "falsa");
+        r.add("resend.api.url", () -> url);
     }
 
     @AfterAll
@@ -111,6 +117,48 @@ class NicheHunterIT {
         bd.execute("truncate table usuarios, codigos_acceso, video_outliers restart identity cascade");
         FALLOS_BUSQUEDA.set(0);
         PETICIONES_IA.clear();
+        CORREOS.clear();
+    }
+
+    private String pedirEnlace(Navegador n, String email) throws InterruptedException {
+        int antes = CORREOS.size();
+        n.get("/olvide");
+        assertEquals("/olvide?enviado", destino(n.post("/olvide", "email", email)));
+        for (int i = 0; i < 100 && CORREOS.size() == antes; i++) Thread.sleep(50);
+        var m = java.util.regex.Pattern.compile("restablecer\\?token=([A-Za-z0-9._-]+)").matcher(CORREOS.get(antes));
+        assertTrue(m.find(), CORREOS.get(antes));
+        return m.group(1);
+    }
+
+    @Test
+    void recuperarContrasenaUnaSolaVezYLevantaElBloqueo() throws InterruptedException {
+        Navegador dentro = usuario("r@prueba.test");
+        Navegador n = new Navegador();
+        for (int i = 0; i < 6; i++) n.entrar("r@prueba.test", "mala-mala-mala");
+        assertEquals("/login?bloqueado", n.entrar("r@prueba.test", CLAVE));
+
+        String token = pedirEnlace(n, "R@Prueba.test ");
+        assertTrue(n.get("/restablecer?token=" + token).body().contains("name=\"nueva\""));
+        assertEquals("200", destino(n.post("/restablecer", "token", token, "nueva", "corta")));
+        assertEquals("200", destino(n.post("/restablecer", "token", token + "x", "nueva", "otra-clave-nueva-9")));
+        assertEquals("/login?cambiada", destino(n.post("/restablecer", "token", token, "nueva", "otra-clave-nueva-9")));
+
+        assertEquals("/", n.entrar("r@prueba.test", "otra-clave-nueva-9"));
+        assertEquals(401, dentro.get("/api/auth/yo").statusCode());
+        assertFalse(n.get("/restablecer?token=" + token).body().contains("name=\"nueva\""));
+    }
+
+    @Test
+    void recuperarNoDelataCuentasNiPermiteBombardear() throws InterruptedException {
+        usuario("a@prueba.test");
+        Navegador n = new Navegador();
+        n.get("/olvide");
+        assertEquals("/olvide?enviado", destino(n.post("/olvide", "email", "nadie@prueba.test")));
+        for (int i = 0; i < 3; i++) pedirEnlace(new Navegador(), "a@prueba.test");
+        Navegador cuarto = new Navegador();
+        cuarto.get("/olvide");
+        assertEquals("/olvide?bloqueado", destino(cuarto.post("/olvide", "email", "a@prueba.test")));
+        assertEquals(3, CORREOS.size());
     }
 
     /** Un navegador mínimo: guarda cookies y manda el token CSRF. Cada uno tiene su propia IP. */

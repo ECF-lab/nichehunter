@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<title>Recuperar contraseña · NicheHunter</title>
+<style>
+  body { margin:0; font-family: -apple-system, system-ui, Segoe UI, sans-serif;
+         background:#0b1020; color:#e6e9f2; min-height:100vh;
+         display:flex; align-items:center; justify-content:center; }
+  .box { background:#121833; padding:34px 32px; border-radius:14px;
+         width:340px; box-shadow:0 6px 24px rgba(0,0,0,0.35); }
+  h1 { margin:0 0 6px; font-size:22px; }
+  .sub { margin:0 0 24px; color:#8892b0; font-size:13px; }
+  label { display:block; font-size:12px; color:#8892b0; margin:12px 0 6px; }
+  input { width:100%; padding:10px 12px; border-radius:8px; border:1px solid #223;
+          background:#0b1020; color:#e6e9f2; font-size:14px; box-sizing:border-box; }
+  button { width:100%; margin-top:20px; padding:11px; border:0; border-radius:8px;
+           background:linear-gradient(90deg,#4cc3ff,#8a5cff); color:#fff; font-weight:600; cursor:pointer; }
+  .alt { margin-top:16px; text-align:center; font-size:13px; color:#8892b0; }
+  .alt a { color:#4cc3ff; text-decoration:none; }
+  .msg { padding:10px 12px; border-radius:8px; font-size:13px; margin-top:12px; }
+  .msg-err { background:#3a1620; color:#ffb4c1; }
+  .msg-ok  { background:#143322; color:#9ff2c2; }
+</style>
+</head>
+<body>
+  <form class="box" method="post" th:action="@{/olvide}">
+    <h1>Recuperar contraseña</h1>
+    <p class="sub">Te enviamos un enlace a tu correo</p>
+    <div th:if="${param.enviado}" class="msg msg-ok">Si hay una cuenta con ese email, en unos minutos recibirás el enlace. Mira también en spam.</div>
+    <div th:if="${param.bloqueado}" class="msg msg-err">Demasiadas peticiones. Espera una hora.</div>
+    <div th:unless="${activado}" class="msg msg-err">La recuperación por correo no está activada todavía.</div>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="username" maxlength="200" required>
+    <button type="submit">Enviar enlace</button>
+    <p class="alt"><a href="/login">Volver a iniciar sesión</a></p>
+  </form>
+</body>
+</html>
