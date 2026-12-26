@@ -2,7 +2,7 @@
 # Dos fases: una para compilar el .jar y otra ligera solo para ejecutarlo.
 
 # --- Fase 1: construir el JAR con Gradle ---
-FROM gradle:8.5-jdk17-alpine@sha256:e4f3af5b65fb20115bb8d2054fea4d37e0389aa003735ca6d7b035c9c0d9fb70 AS build
+FROM gradle:9.9-jdk17-alpine@sha256:30804e5c64102f105c319b5bcf55bfce07a6b4de3561341bd429afa0bf4f02a7 AS build
 WORKDIR /app
 
 # Copiar primero los archivos de Gradle para aprovechar caché si no cambian
