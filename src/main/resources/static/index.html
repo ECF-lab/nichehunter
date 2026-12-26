@@ -1460,7 +1460,8 @@
     });
 
     function renderInforme(texto) {
-        return texto.split('\n').map(linea => {
+        // El texto de la IA se escapa entero antes de añadir las etiquetas: nunca se ejecuta como HTML.
+        return texto.split('\n').map(escaparHtml).map(linea => {
             if (linea.startsWith('## ')) return `<h3>${linea.slice(3)}</h3>`;
             if (linea.startsWith('- ')) return `<ul><li>${linea.slice(2)}</li></ul>`;
             if (linea.trim() === '') return '';

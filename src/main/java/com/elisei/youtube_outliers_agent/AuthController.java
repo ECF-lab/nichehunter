@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.*;
 @Controller
 public class AuthController {
 
+    private static final String REGISTRO_FALLIDO =
+            "No se ha podido crear la cuenta. Revisa el código de invitación; si ya tienes cuenta, inicia sesión.";
+
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final UsuarioActual usuarioActual;
@@ -70,30 +73,33 @@ public class AuthController {
             model.addAttribute("error", "La contraseña debe tener al menos 8 caracteres.");
             return "registro";
         }
-        if (usuarioRepository.existsByEmail(emailLimpio)) {
-            model.addAttribute("error", "Ya existe una cuenta con ese email.");
-            return "registro";
-        }
-
         // Beta cerrada: solo se puede crear cuenta con un código de invitación válido.
         if (codigo == null || codigo.isBlank()) {
             model.addAttribute("error", "Necesitas un código de invitación para crear una cuenta.");
             return "registro";
         }
         CodigoAcceso codigoValido = codigoAccesoService.buscarCanjeable(codigo);
-        if (codigoValido == null) {
-            model.addAttribute("error", "Código de invitación no válido o ya usado.");
+        // El email se mira después del código y con el mismo mensaje: así no se puede
+        // averiguar quién tiene cuenta probando direcciones.
+        if (codigoValido == null || usuarioRepository.existsByEmail(emailLimpio)) {
+            model.addAttribute("error", REGISTRO_FALLIDO);
             return "registro";
         }
 
         Usuario nuevo = new Usuario(emailLimpio, passwordEncoder.encode(password));
-        usuarioRepository.save(nuevo);
+        try {
+            usuarioRepository.save(nuevo);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Dos registros a la vez con el mismo email.
+            model.addAttribute("error", REGISTRO_FALLIDO);
+            return "registro";
+        }
         try {
             codigoAccesoService.canjear(nuevo.getId(), codigo);
         } catch (RuntimeException e) {
             // Si el canje falla (p. ej. alguien lo usó justo antes), no dejamos la cuenta creada.
             usuarioRepository.delete(nuevo);
-            model.addAttribute("error", "Código de invitación no válido o ya usado.");
+            model.addAttribute("error", REGISTRO_FALLIDO);
             return "registro";
         }
         return "redirect:/login?registrado";

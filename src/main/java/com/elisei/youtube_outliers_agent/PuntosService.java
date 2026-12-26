@@ -40,51 +40,34 @@ public class PuntosService {
      */
     @Transactional
     public boolean consumir(Long usuarioId, int cantidad) {
-        Usuario u = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new IllegalStateException("Usuario no encontrado: " + usuarioId));
-        recargarSiToca(u);
-        if (u.getPuntosRestantes() < cantidad) {
-            return false;
-        }
-        u.setPuntosRestantes(u.getPuntosRestantes() - cantidad);
-        usuarioRepository.save(u);
-        return true;
+        recargarSiToca(usuarioId);
+        return usuarioRepository.descontarPuntos(usuarioId, cantidad) == 1;
     }
 
     /** Devuelve puntos al usuario (por ejemplo si Google rechazó la llamada y no llegó a gastarse). */
     @Transactional
     public void devolver(Long usuarioId, int cantidad) {
-        usuarioRepository.findById(usuarioId).ifPresent(u -> {
-            u.setPuntosRestantes(u.getPuntosRestantes() + cantidad);
-            usuarioRepository.save(u);
-        });
+        usuarioRepository.sumarPuntos(usuarioId, cantidad);
     }
 
     /** Devuelve cuántos puntos le quedan hoy, haciendo la recarga diaria si toca. */
     @Transactional
     public int puntosActuales(Long usuarioId) {
-        Usuario u = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new IllegalStateException("Usuario no encontrado: " + usuarioId));
-        if (recargarSiToca(u)) {
-            usuarioRepository.save(u);
-        }
-        return u.getPuntosRestantes();
+        recargarSiToca(usuarioId);
+        return buscar(usuarioId).getPuntosRestantes();
     }
 
-    /** Si la última recarga fue en un día distinto al de hoy, rellena puntos. Devuelve true si tocó. */
-    private boolean recargarSiToca(Usuario u) {
-        LocalDate hoy = LocalDate.now();
-        boolean esAdmin = "ADMIN".equalsIgnoreCase(u.getRol());
-        int objetivo = esAdmin ? puntosAdmin : puntosDiarios;
-        boolean diaNuevo = u.getUltimaRecargaPuntos() == null || !u.getUltimaRecargaPuntos().equals(hoy);
+    private Usuario buscar(Long usuarioId) {
+        return usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalStateException("Usuario no encontrado: " + usuarioId));
+    }
+
+    /** Rellena los puntos si la última recarga fue otro día. */
+    private void recargarSiToca(Long usuarioId) {
+        boolean esAdmin = "ADMIN".equalsIgnoreCase(buscar(usuarioId).getRol());
         // El admin también se rellena si su saldo cae por debajo de los puntos de un usuario normal
         // (así no se queda corto aunque ya hubiera gastado hoy con el saldo antiguo).
-        boolean adminBajo = esAdmin && u.getPuntosRestantes() < puntosDiarios;
-        if (diaNuevo || adminBajo) {
-            u.setPuntosRestantes(objetivo);
-            u.setUltimaRecargaPuntos(hoy);
-            return true;
-        }
-        return false;
+        usuarioRepository.recargarPuntos(usuarioId, esAdmin ? puntosAdmin : puntosDiarios,
+                LocalDate.now(), esAdmin ? puntosDiarios : 0);
     }
 }

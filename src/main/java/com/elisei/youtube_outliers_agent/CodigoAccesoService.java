@@ -76,12 +76,14 @@ public class CodigoAccesoService {
         }
 
         LocalDateTime expira = LocalDateTime.now().plusDays(c.getDuracionDias());
-        u.setAccesoExpiraEn(expira);
-        u.setCodigoCanjeado(c.getCodigo());
-        usuarioRepository.save(u);
-
-        c.setUsosActuales(c.getUsosActuales() + 1);
-        codigoRepository.save(c);
+        // Las comprobaciones de arriba solo sirven para dar un mensaje claro. Las que mandan son estas
+        // dos órdenes; si la segunda falla, la transacción deshace también la primera.
+        if (codigoRepository.gastarUso(c.getId()) == 0) {
+            throw new IllegalArgumentException("Este código ya se ha usado el máximo de veces.");
+        }
+        if (usuarioRepository.activarAcceso(usuarioId, expira, c.getCodigo()) == 0) {
+            throw new IllegalArgumentException("Ya has canjeado un código antes.");
+        }
 
         return expira;
     }

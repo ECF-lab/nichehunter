@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @NoArgsConstructor
+// Al guardar solo se escriben las columnas cambiadas, para no pisar puntos o accesos con datos viejos.
+@org.hibernate.annotations.DynamicUpdate
 public class Usuario {
 
     @Id

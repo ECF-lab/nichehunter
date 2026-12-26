@@ -28,6 +28,7 @@
     <h1>Crear cuenta</h1>
     <p class="sub">NicheHunter · beta cerrada (solo con invitación)</p>
 
+    <div th:if="${param.bloqueado}" class="msg msg-err">Demasiados intentos. Espera un rato (puede llegar a una hora) y vuelve a probar.</div>
     <div th:if="${error}" class="msg msg-err" th:text="${error}">error</div>
 
     <label for="email">Email</label>
